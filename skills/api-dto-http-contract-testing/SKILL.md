@@ -41,11 +41,13 @@ At minimum, test:
 6. Malformed success DTOs and unknown enum values fail closed (for example, mapped protocol error 502) rather than falling back to defaults.
 7. Legacy/unsupported API boundaries remain blocked if the app still exposes an older abstraction.
 
-Prefer table-driven tests for status variants. Keep fixtures deterministic and synthetic only inside these isolated tests; never restore them as app UI data or as a fallback for server outages.
+Prefer table-driven tests for status and mutation variants. Keep fixtures deterministic and synthetic only inside these isolated tests; never restore them as app UI data or as a fallback for server outages.
 
 ### 4. Run local validation and review diffs
 
 Run the repository's typecheck and full unit tests, then inspect audit, `git diff --check`, and the final changed-file list. Do not generate bundles/build outputs if prohibited by the project. Confirm no token, password, `.env`, or private endpoint value entered tracked files.
+
+For dependency security changes, verify the exact advisory range and patched release before editing. Prefer a narrowly scoped override over a broad dependency downgrade; if it crosses a declared semver range, inspect the resolved package's engine/API constraints and run a package-specific smoke test. Align the root `engines.node` and all relevant EAS build-profile `node` values with the framework's supported range. Re-run `npm ci`, `npm audit`, typecheck, the full unit suite, framework config resolution, and a focused dependency smoke test from a clean install. Do not invoke a build when bundles are out of scope.
 
 ### 5. Prepare live QA separately and safely
 
@@ -56,6 +58,8 @@ See `references/live-api-test-safety.md` bundled with this skill for the detaile
 ### 6. Persist and re-verify changes
 
 Commit the app/test/docs/skill source to the user-designated repository. After push, clone the pushed commit from GitHub into a clean directory and repeat typecheck, tests, audit, and diff hygiene checks. Report exact commit, files, test/audit results, and anything not verified live. Do not claim a live test passed unless a real isolated API request was performed and documented.
+
+When updating a reusable skill, keep its readable source in the designated repository and edit a complete draft outside all installed skill roots. Validate with `quick_validate.py --path <absolute-draft-path>`, package with `package_skill.py` into a fresh output directory using the exact `<skill-name>.skill` basename, then inspect package contents and checksum. Never edit `/home/ubuntu/skills` directly. A `.skill` is a library handoff, not an app runtime dependency or app bundle; tell the user to choose **Add to my skills** or **Update** in My Skills and do not claim installation until the user confirms saving it.
 
 ## Reporting format
 

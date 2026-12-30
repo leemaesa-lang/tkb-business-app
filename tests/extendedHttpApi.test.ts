@@ -143,6 +143,56 @@ describe('HttpMerchantExtensionsApi QA contract 11b1002', () => {
     expect((init?.headers as Record<string, string>)['Idempotency-Key']).toBe('22222222-2222-4222-8222-222222222222');
   });
 
+  it.each((() => {
+    const timestamp = '2026-12-30 12:00:00';
+    const campaign = (id: number, status: string = 'draft') => ({
+      id, title: 'Campaign', body: 'Details', linked_coupon_id: null, status,
+      starts_at: null, ends_at: null, version: 2, created_at: timestamp, updated_at: timestamp,
+    });
+    const application = (id: number, status: 'selected' | 'archived') => ({
+      id, opportunity_id: 5, merchant_ref: 'merchant-1', consumer_ref: 'consumer-1', answer: 'Answer',
+      status, created_at: timestamp, updated_at: timestamp, archived_at: status === 'archived' ? timestamp : null,
+    });
+    const reservation = {
+      id: 4, consumer_ref: 'consumer-1', merchant_ref: 'merchant-1', appointment_at: timestamp,
+      party_size: 2, note: null, status: 'approved', version: 2, created_at: timestamp, updated_at: timestamp,
+    };
+    const opportunity = {
+      id: 5, merchant_ref: 'merchant-1', kind: 'trial', title: 'Trial', description: 'Brief',
+      status: 'published', deadline_at: null, created_at: timestamp, updated_at: timestamp,
+    };
+    const message = (id: number, ticketId: number | null = null) => ticketId === null
+      ? { id, conversation_id: 8, sender_role: 'merchant', sender_ref: 'merchant-1', body: 'Reply', created_at: timestamp }
+      : { id, ticket_id: ticketId, sender_role: 'merchant', sender_ref: 'merchant-1', body: 'Reply', created_at: timestamp };
+    return [
+      { name: 'campaign create', path: '/api/merchant/campaigns', method: 'POST', body: { title: 'Draft', body: '' }, response: { campaign: campaign(8) }, invoke: (api: HttpMerchantExtensionsApi) => api.createMerchantCampaign({ title: 'Draft', body: '' }) },
+      { name: 'campaign patch', path: '/api/merchant/campaigns/7', method: 'PATCH', body: { title: 'Edited', expected_version: 1 }, response: { campaign: campaign(7) }, invoke: (api: HttpMerchantExtensionsApi) => api.patchMerchantCampaign(7, { title: 'Edited', expected_version: 1 }) },
+      { name: 'campaign delete', path: '/api/merchant/campaigns/8', method: 'DELETE', body: undefined, response: { id: 8, status: 'deleted', version: 2 }, invoke: (api: HttpMerchantExtensionsApi) => api.deleteMerchantCampaign(8) },
+      { name: 'campaign publish', path: '/api/merchant/campaigns/9/publish', method: 'POST', body: {}, response: { campaign: campaign(9, 'published') }, invoke: (api: HttpMerchantExtensionsApi) => api.publishMerchantCampaign(9) },
+      { name: 'campaign end', path: '/api/merchant/campaigns/9/end', method: 'POST', body: {}, response: { campaign: campaign(9, 'ended') }, invoke: (api: HttpMerchantExtensionsApi) => api.endMerchantCampaign(9) },
+      { name: 'campaign copy', path: '/api/merchant/campaigns/9/copy', method: 'POST', body: { title: 'Copy' }, response: { campaign: campaign(10) }, invoke: (api: HttpMerchantExtensionsApi) => api.copyMerchantCampaign(9, { title: 'Copy' }) },
+      { name: 'campaign ad spend', path: '/api/merchant/campaigns/9/ad-spend', method: 'POST', body: { amount: 100 }, response: { campaign_id: 9, amount: -100, wallet: { balance: 900 } }, invoke: (api: HttpMerchantExtensionsApi) => api.recordCampaignAdSpend(9, 100) },
+      { name: 'chat message send', path: '/api/merchant/conversations/8/messages', method: 'POST', body: { body: 'Reply' }, response: { message: message(32) }, invoke: (api: HttpMerchantExtensionsApi) => api.sendMerchantConversationMessage(8, 'Reply') },
+      { name: 'reservation status', path: '/api/merchant/reservations/4/status', method: 'PATCH', body: { status: 'approved', expected_version: 1 }, response: { reservation }, invoke: (api: HttpMerchantExtensionsApi) => api.changeMerchantReservationStatus(4, 'approved', 1) },
+      { name: 'opportunity create', path: '/api/merchant/opportunities', method: 'POST', body: { kind: 'trial', title: 'Trial', description: 'Brief' }, response: { opportunity }, invoke: (api: HttpMerchantExtensionsApi) => api.createMerchantOpportunity({ kind: 'trial', title: 'Trial', description: 'Brief' }) },
+      { name: 'application status', path: '/api/merchant/applications/14', method: 'PATCH', body: { status: 'selected' }, response: { application: application(14, 'selected') }, invoke: (api: HttpMerchantExtensionsApi) => api.updateMerchantApplication(14, 'selected') },
+      { name: 'application archive', path: '/api/merchant/applications/15', method: 'DELETE', body: undefined, response: { application: application(15, 'archived') }, invoke: (api: HttpMerchantExtensionsApi) => api.archiveMerchantApplication(15) },
+      { name: 'support message send', path: '/api/merchant/me/support-tickets/71/messages', method: 'POST', body: { body: 'Reply' }, response: { message: message(73, 71) }, invoke: (api: HttpMerchantExtensionsApi) => api.sendMerchantSupportTicketMessage(71, 'Reply') },
+    ];
+  })())('$name sends the contract-required idempotency header', async ({ path, method, body, response, invoke }) => {
+    const fetchFn = fetchMock(response);
+    const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
+
+    await invoke(api);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe(`${BASE_URL}${path}`);
+    expect(init?.method).toBe(method);
+    expect(init?.body === undefined ? undefined : JSON.parse(String(init.body))).toEqual(body);
+    expect((init?.headers as Record<string, string>)['Idempotency-Key']).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
+  });
+
   it('중첩 403 오류에서 STORE_ACCESS_DENIED와 서버 메시지를 보존한다', async () => {
     const fetchFn = fetchMock({ error: { code: 'STORE_ACCESS_DENIED', message: 'Merchant scope mismatch.' } }, 403);
     const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
@@ -160,6 +210,42 @@ describe('HttpMerchantExtensionsApi QA contract 11b1002', () => {
     const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
 
     await expect(api.getMerchantCampaign(1)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('매장 프로필의 {store:null} 계약 경계를 성공으로 처리한다', async () => {
+    const fetchFn = fetchMock({ store: null });
+    const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
+
+    await expect(api.getMerchantStore()).resolves.toBeNull();
+    expect(fetchFn.mock.calls[0][0]).toBe(`${BASE_URL}/api/merchant/me/store`);
+  });
+
+  it('items가 없을 때에만 목록 별칭을 허용하고 잘못된 items 타입은 거부한다', async () => {
+    const campaign = {
+      id: 7, title: 'QA campaign', body: 'exact server DTO', linked_coupon_id: null, status: 'draft',
+      starts_at: null, ends_at: null, version: 1, created_at: '2026-12-30 12:00:00', updated_at: '2026-12-30 12:00:00',
+    };
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ campaigns: [campaign] }))
+      .mockResolvedValueOnce(jsonResponse({ items: { malformed: true }, campaigns: [campaign] }));
+    const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
+
+    await expect(api.listMerchantCampaigns()).resolves.toEqual([campaign]);
+    await expect(api.listMerchantCampaigns()).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });
+  });
+
+  it('필수 DTO 필드 누락과 primitive 타입 불일치를 성공 응답으로 받아들이지 않는다', async () => {
+    const fetchFn = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ campaign: { id: 1, title: 'Missing fields' } }))
+      .mockResolvedValueOnce(jsonResponse({ items: [{
+        id: 12, consumer_ref: 'consumer-4', merchant_ref: 'merchant-7', appointment_at: '2026-12-31 10:00:00',
+        party_size: '2', note: null, status: 'pending', version: 1,
+        created_at: '2026-12-30 12:00:00', updated_at: '2026-12-30 12:00:00',
+      }] }));
+    const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
+
+    await expect(api.getMerchantCampaign(1)).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });
+    await expect(api.listMerchantReservations()).rejects.toMatchObject({ status: 502, code: 'UNKNOWN' });
   });
 
   it('실제 확장 DTO 응답 wrapper와 snake_case 필드를 화면별로 그대로 매핑한다', async () => {
@@ -215,7 +301,7 @@ describe('HttpMerchantExtensionsApi QA contract 11b1002', () => {
       .mockResolvedValueOnce(jsonResponse({ store }))
       .mockResolvedValueOnce(jsonResponse({ items: [campaign] }))
       .mockResolvedValueOnce(jsonResponse({ items: [conversation] }))
-      .mockResolvedValueOnce(jsonResponse({ items: [chatMessage] }))
+      .mockResolvedValueOnce(jsonResponse({ messages: [chatMessage] }))
       .mockResolvedValueOnce(jsonResponse({ items: [reservation] }))
       .mockResolvedValueOnce(jsonResponse({ items: [opportunity] }))
       .mockResolvedValueOnce(jsonResponse({ items: [application] }))
@@ -226,7 +312,7 @@ describe('HttpMerchantExtensionsApi QA contract 11b1002', () => {
       .mockResolvedValueOnce(jsonResponse({ items: [member] }))
       .mockResolvedValueOnce(jsonResponse({ items: [ticket] }))
       .mockResolvedValueOnce(jsonResponse({ ticket }))
-      .mockResolvedValueOnce(jsonResponse({ items: [supportMessage] }));
+      .mockResolvedValueOnce(jsonResponse({ messages: [supportMessage] }));
     const api = new HttpMerchantExtensionsApi(await authenticatedStore(), BASE_URL, fetchFn as unknown as typeof fetch);
 
     await expect(api.getMerchantStore()).resolves.toEqual(store);

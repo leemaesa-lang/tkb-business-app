@@ -73,7 +73,9 @@ function wrapped<T>(value: unknown, key: string, parse: Parser<T>): T {
 
 function list<T>(value: unknown, alias: string, parse: Parser<T>): T[] {
   const root = record(value);
-  const candidate = Array.isArray(root.items) ? root.items : root[alias];
+  const candidate = 'items' in root
+    ? Array.isArray(root.items) ? root.items : undefined
+    : root[alias];
   if (!Array.isArray(candidate)) throw invalidResponse();
   return candidate.map(parse);
 }

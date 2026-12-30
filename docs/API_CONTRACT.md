@@ -11,7 +11,7 @@
 
 확장 API의 오류 envelope는 `{ "error": { "code": "...", "message": "..." } }`입니다. 클라이언트는 HTTP 상태, 서버 `error.code`, `error.message`를 보존합니다. 401은 인증 필요, 403은 매장 접근 거부, 404는 리소스 없음, 409는 상태·버전·멱등성 충돌, 503은 서비스 이용 불가로 처리합니다. 성공 응답도 contract parser가 필수 키·타입을 검증하며 누락·불일치 DTO를 임의 기본값으로 바꾸지 않습니다.
 
-모든 list는 `{items:[...]}`을 기본 wrapper로 사용합니다(일부 route는 호환 별칭도 함께 반환하나 클라이언트는 `items`를 우선). 채팅 메시지와 문의 메시지 목록은 실제 응답 키가 `{messages:[...]}`입니다. 단건 객체는 `{campaign}`, `{conversation}`, `{message}`, `{reservation}`, `{opportunity}`, `{application}`, `{ticket}`, `{store}`, `{wallet}` 등 도메인 단수 키로 감쌉니다. 매장 프로필 GET은 `{store:null}`일 수 있습니다.
+일반 목록은 `{items:[...]}`을 기본 wrapper로 사용합니다. 일부 route의 호환 별칭은 `items` 키가 없을 때만 사용하며, `items` 키가 있으나 배열이 아니면 잘못된 DTO로 거부합니다. 채팅 메시지와 문의 메시지 목록은 실제 응답 키가 `{messages:[...]}`입니다. 단건 객체는 `{campaign}`, `{conversation}`, `{message}`, `{reservation}`, `{opportunity}`, `{application}`, `{ticket}`, `{store}`, `{wallet}` 등 도메인 단수 키로 감쌉니다. 매장 프로필 GET은 `{store:null}`일 수 있습니다.
 
 ### Idempotency-Key
 

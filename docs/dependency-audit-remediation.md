@@ -10,6 +10,10 @@ Fresh clone at baseline `f2786526c2b59f02597e5d1b099401724cc72e0d` reported 3 mo
 
 This override intentionally crosses the dependency's declared major range. It was therefore tested instead of assumed compatible: dependency resolution, `@expo/fingerprint` invocation, Expo config resolution (not a build), TypeScript check, full test suite, and npm audit were all run. `npm audit` reported 0 vulnerabilities after the change. These checks do not substitute for future Expo maintenance updates; remove the override when upstream publishes a compatible fixed dependency range, after re-running the checks.
 
+## Node compatibility
+
+The root `engines.node` matches Expo `58.1.5`'s declared range (`^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0`); this is narrower than `minimatch@11`'s own `20 || >=22` range. All EAS build profiles pin Node `22.23.4`, a version in the Expo-supported range and the version used for local validation. EAS documents the profile-level `node` property in its [eas.json build schema](https://docs.expo.dev/eas/json/). Changing the Expo SDK, override, or pinned Node version requires repeating the checks below. No EAS build was run for this remediation.
+
 ## Findings
 
 | Advisory | Affected versions | Patched version | Reported issue |
@@ -22,10 +26,19 @@ Expo's [SDK 58 dependency issue](https://github.com/expo/expo/issues/52735) expl
 ## Validation commands
 
 ```sh
+node --version
 npm ci
 npm audit
 npm run typecheck
 npm test
+./node_modules/.bin/expo config --json >/dev/null
+node - <<'NODE'
+const { createFingerprintAsync } = require('@expo/fingerprint');
+createFingerprintAsync(process.cwd()).then(({ hash }) => {
+  if (typeof hash !== 'string' || hash.length === 0) throw new Error('fingerprint hash missing');
+  console.log('fingerprint smoke OK');
+}).catch((error) => { console.error(error); process.exitCode = 1; });
+NODE
 ```
 
-The project has no bundle/build validation in this remediation; no app bundle, archive, `dist/`, or `build/` output was generated.
+The Expo config and fingerprint commands are read-only compatibility smoke tests, not builds. No app bundle, archive, `dist/`, or `build/` output was generated.
