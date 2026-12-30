@@ -10,10 +10,12 @@ import {
   Chip,
   ConfirmDialog,
   EmptyState,
+  ErrorState,
   ErrorBanner,
   FieldLabel,
   LoadingView,
   NoticeDialog,
+  NoticeCard,
   PrimaryButton,
   ScreenTitle,
   SecondaryButton,
@@ -23,6 +25,7 @@ import {
 } from '../../ui/components';
 import { COLORS } from '../../ui/theme';
 import { LineIcon } from '../../ui/icons';
+import type { MerchantExtensionsApi } from '../../api/merchantExtensionsApi';
 import {
   QUICK_CHARGE_AMOUNTS,
   SUBSCRIPTION_MAX_MONTHS,
@@ -37,7 +40,14 @@ import {
   validatePartnerAccount,
   validateSubscriptionMonths,
 } from '../../domain/wallet';
-import type { AdSpendEntry, PartnerAccount, PartnerCommission, WalletSummary } from '../../types';
+import type {
+  AdSpendEntry,
+  MerchantWalletDto,
+  MerchantWalletLedgerDto,
+  PartnerAccount,
+  PartnerCommission,
+  WalletSummary,
+} from '../../types';
 
 type SubTab = 'ad' | 'partner';
 type PayMethod = 'card' | 'phone' | 'transfer';
@@ -74,7 +84,9 @@ function monthLabel(month: string): string {
 }
 
 export function WalletScreen() {
-  const { extApi, selectedStore, storeEpoch } = useSession();
+  const { extApi, selectedStore, storeEpoch, merchantApi } = useSession() as ReturnType<typeof useSession> & {
+    merchantApi: MerchantExtensionsApi | null;
+  };
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const [openTab, setOpenTab] = useState<SubTab | null>(null);
   const [loading, setLoading] = useState(true);
@@ -132,8 +144,8 @@ export function WalletScreen() {
   }, [extApi, selectedStore, month]);
 
   useEffect(() => {
-    load();
-  }, [load, storeEpoch]);
+    if (!merchantApi) load();
+  }, [load, storeEpoch, merchantApi]);
 
   const chargeAmount = useMemo(() => parseInt(chargeText.replace(/[^0-9]/g, ''), 10) || 0, [chargeText]);
   const chargeCheck = validateChargeAmount(chargeAmount);
@@ -265,6 +277,8 @@ export function WalletScreen() {
   }
 
   const chargeButtonTitle = payMethod === 'transfer' ? '계좌이체 결제창 열기' : '충전하기';
+
+  if (merchantApi) return <MerchantWalletReadOnly merchantApi={merchantApi} />;
 
   return (
     <ScrollView ref={scrollRef} style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
@@ -668,6 +682,93 @@ export function WalletScreen() {
         onClose={() => setNotice(null)}
       />
     </ScrollView>
+  );
+}
+
+function MerchantWalletReadOnly({ merchantApi }: { merchantApi: MerchantExtensionsApi }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<MerchantWalletDto | null>(null);
+  const [ledger, setLedger] = useState<MerchantWalletLedgerDto[]>([]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [nextWallet, nextLedger] = await Promise.all([
+        merchantApi.getMerchantWallet(),
+        merchantApi.listMerchantWalletLedger(),
+      ]);
+      setWallet(nextWallet);
+      setLedger(nextLedger);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '지갑 정보를 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  }, [merchantApi]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+      <ScreenTitle title="정산/지갑" subtitle="서버 지갑과 원장 내역을 조회합니다." />
+      <NoticeCard
+        icon="wallet"
+        title="읽기 전용"
+        body="이 화면은 지갑 정보를 조회만 합니다. 충전·결제·PortOne 및 파트너 수당·지급 기능은 제공되지 않습니다."
+      />
+
+      {loading ? <LoadingView label="지갑과 원장 내역을 불러오는 중…" /> : error ? (
+        <ErrorState message={error} onRetry={() => void load()} />
+      ) : wallet ? (
+        <>
+          <Card>
+            <Text style={{ color: COLORS.faint, fontSize: 12, fontWeight: '700' }}>잔액</Text>
+            <StatNumber value={String(wallet.balance)} size={30} color={COLORS.accent} />
+            <RawField label="owner_role" value={wallet.owner_role} />
+            <RawField label="owner_ref" value={wallet.owner_ref} />
+            <RawField label="currency" value={wallet.currency} />
+            <RawField label="updated_at" value={wallet.updated_at} />
+          </Card>
+
+          <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800', marginTop: 8, marginBottom: 8 }}>
+            원장 내역
+          </Text>
+          {ledger.length === 0 ? (
+            <EmptyState title="원장 내역이 없습니다" message="서버에서 반환한 지갑 원장 항목이 없습니다." />
+          ) : ledger.map((entry) => (
+            <Card key={entry.id}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
+                <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: '800' }}>id {String(entry.id)}</Text>
+                <Badge label={entry.entry_type} tone="info" />
+              </View>
+              <RawField label="amount" value={String(entry.amount)} />
+              <RawField label="currency" value={entry.currency} />
+              <RawField label="entry_type" value={entry.entry_type} />
+              <RawField label="reference_id" value={entry.reference_id} />
+              <RawField label="idempotency_key" value={entry.idempotency_key} />
+              <RawField label="created_at" value={entry.created_at} />
+              <RawField label="owner_role" value={entry.owner_role} />
+              <RawField label="owner_ref" value={entry.owner_ref} />
+            </Card>
+          ))}
+        </>
+      ) : (
+        <EmptyState title="지갑 정보를 확인할 수 없습니다" message="응답에 지갑 정보가 없습니다. 다시 조회해 주세요." actionLabel="다시 조회" onAction={() => void load()} />
+      )}
+    </ScrollView>
+  );
+}
+
+function RawField({ label, value }: { label: string; value: string | number | null }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 }}>
+      <Text style={{ width: 122, color: COLORS.faint, fontSize: 12, fontWeight: '700' }}>{label}</Text>
+      <Text selectable style={{ flex: 1, color: COLORS.sub, fontSize: 13, lineHeight: 19 }}>{value === null ? 'null' : String(value)}</Text>
+    </View>
   );
 }
 

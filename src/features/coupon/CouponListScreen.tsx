@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { ApiError } from '../../api';
+import { API_MODE } from '../../config';
 import { useSession } from '../../store/sessionStore';
 import {
   Badge,
+  AppTextInput,
   Card,
   Chip,
   ConfirmDialog,
@@ -17,10 +19,11 @@ import {
   StatusBadge,
   WhiteButton,
   formatDate,
+  formatDateTime,
 } from '../../ui/components';
 import { COLORS } from '../../ui/theme';
 import { COUPON_KIND_LABELS, couponTabKey, isCouponOperable } from '../../domain/couponPolicy';
-import type { CouponCampaign, CouponKind } from '../../types';
+import type { CouponCampaign, CouponKind, LegacyBusinessCoupon, MerchantCampaignDto } from '../../types';
 
 type SubTab = 'issued' | 'experience' | 'job' | 'archive';
 
@@ -61,7 +64,7 @@ export function CouponListScreen({
   onEdit: (c: CouponCampaign) => void;
   onOpenRedeem: (c: CouponCampaign) => void;
 }) {
-  const { extApi, selectedStore, storeEpoch } = useSession();
+  const { api, extApi, merchantApi, selectedStore, storeEpoch } = useSession();
   const [sub, setSub] = useState<SubTab>('issued');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,8 +75,40 @@ export function CouponListScreen({
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<CouponCampaign | null>(null);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [legacyCoupons, setLegacyCoupons] = useState<LegacyBusinessCoupon[]>([]);
+  const [httpLoading, setHttpLoading] = useState(true);
+  const [legacyError, setLegacyError] = useState<string | null>(null);
+  const [merchantCampaigns, setMerchantCampaigns] = useState<MerchantCampaignDto[]>([]);
+  const [merchantCampaignError, setMerchantCampaignError] = useState<string | null>(null);
+  const [legacyTitle, setLegacyTitle] = useState('');
+  const [campaignTitle, setCampaignTitle] = useState('');
+  const [campaignBody, setCampaignBody] = useState('');
+  const [editingCampaign, setEditingCampaign] = useState<MerchantCampaignDto | null>(null);
+  const [editCampaignTitle, setEditCampaignTitle] = useState('');
+  const [editCampaignBody, setEditCampaignBody] = useState('');
+  const [campaignDeleteTarget, setCampaignDeleteTarget] = useState<MerchantCampaignDto | null>(null);
+  const [httpActionError, setHttpActionError] = useState<string | null>(null);
+
+  const loadHttpData = useCallback(async () => {
+    setHttpLoading(true);
+    setLegacyError(null);
+    setMerchantCampaignError(null);
+    const legacyTask = api.listLegacyCoupons()
+      .then(setLegacyCoupons)
+      .catch((e) => setLegacyError(e instanceof ApiError ? e.message : '쿠폰 목록을 불러오지 못했습니다.'));
+    const campaignTask = merchantApi
+      ? merchantApi.listMerchantCampaigns().then(setMerchantCampaigns)
+        .catch((e) => setMerchantCampaignError(e instanceof ApiError ? e.message : '캠페인 목록을 불러오지 못했습니다.'))
+      : Promise.resolve(setMerchantCampaignError('캠페인 API를 사용할 수 없습니다.'));
+    await Promise.all([legacyTask, campaignTask]);
+    setHttpLoading(false);
+  }, [api, merchantApi]);
 
   const load = useCallback(async () => {
+    if (API_MODE === 'http') {
+      await loadHttpData();
+      return;
+    }
     if (!selectedStore) return;
     setLoading(true);
     setError(null);
@@ -89,11 +124,174 @@ export function CouponListScreen({
     } finally {
       setLoading(false);
     }
-  }, [extApi, selectedStore]);
+  }, [extApi, loadHttpData, selectedStore]);
 
   useEffect(() => {
     load();
   }, [load, storeEpoch]);
+
+  async function createLegacyCoupon() {
+    const title = legacyTitle.trim();
+    if (!title || title.length > 120 || busyId) return;
+    setBusyId('legacy:create');
+    setHttpActionError(null);
+    try {
+      await api.createLegacyCoupon(title);
+      setLegacyTitle('');
+      await loadHttpData();
+      setNotice({ title: '쿠폰 초안 생성', message: '제목으로 쿠폰 초안을 만들었습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : '쿠폰 생성에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function publishLegacyCoupon(coupon: LegacyBusinessCoupon) {
+    if (busyId) return;
+    setBusyId(`legacy:${coupon.id}`);
+    setHttpActionError(null);
+    try {
+      await api.publishLegacyCoupon(coupon.id);
+      await loadHttpData();
+      setNotice({ title: '게시 완료', message: '쿠폰을 게시했습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : '쿠폰 게시에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function createMerchantCampaign() {
+    const title = campaignTitle.trim();
+    const body = campaignBody.trim();
+    if (!merchantApi || !title || !body || busyId) return;
+    setBusyId('campaign:create');
+    setHttpActionError(null);
+    try {
+      const created = await merchantApi.createMerchantCampaign({ title, body });
+      setMerchantCampaigns((prev) => [created, ...prev]);
+      setCampaignTitle('');
+      setCampaignBody('');
+      setNotice({ title: '캠페인 초안 생성', message: '새 캠페인 초안을 만들었습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : '캠페인 생성에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function beginCampaignEdit(campaign: MerchantCampaignDto) {
+    if (!merchantApi || busyId) return;
+    setBusyId(`campaign:${campaign.id}`);
+    setHttpActionError(null);
+    try {
+      const latest = await merchantApi.getMerchantCampaign(campaign.id);
+      if (latest.status !== 'draft') {
+        setHttpActionError('최신 캠페인이 초안 상태가 아니어서 편집할 수 없습니다.');
+        return;
+      }
+      setEditingCampaign(latest);
+      setEditCampaignTitle(latest.title);
+      setEditCampaignBody(latest.body);
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : '캠페인을 불러오지 못했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function saveCampaignEdit() {
+    if (!merchantApi || !editingCampaign || busyId) return;
+    const title = editCampaignTitle.trim();
+    const body = editCampaignBody.trim();
+    if (!title || !body) return;
+    setBusyId(`campaign:${editingCampaign.id}`);
+    setHttpActionError(null);
+    try {
+      const latest = await merchantApi.getMerchantCampaign(editingCampaign.id);
+      if (latest.status !== 'draft') throw new Error('최신 캠페인이 초안 상태가 아니어서 편집할 수 없습니다.');
+      const updated = await merchantApi.patchMerchantCampaign(latest.id, {
+        title,
+        body,
+        expected_version: latest.version,
+      });
+      setMerchantCampaigns((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setEditingCampaign(null);
+      setNotice({ title: '캠페인 수정 완료', message: '초안을 수정했습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '캠페인 수정에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function publishMerchantCampaign(campaign: MerchantCampaignDto) {
+    if (!merchantApi || busyId) return;
+    setBusyId(`campaign:${campaign.id}`);
+    setHttpActionError(null);
+    try {
+      const latest = await merchantApi.getMerchantCampaign(campaign.id);
+      if (latest.status !== 'draft') throw new Error('최신 캠페인이 초안 상태가 아니어서 게시할 수 없습니다.');
+      const updated = await merchantApi.publishMerchantCampaign(latest.id);
+      setMerchantCampaigns((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setNotice({ title: '캠페인 게시 완료', message: '캠페인을 게시했습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '캠페인 게시에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function endMerchantCampaign(campaign: MerchantCampaignDto) {
+    if (!merchantApi || busyId) return;
+    setBusyId(`campaign:${campaign.id}`);
+    setHttpActionError(null);
+    try {
+      const latest = await merchantApi.getMerchantCampaign(campaign.id);
+      if (latest.status !== 'published') throw new Error('최신 캠페인이 게시 상태가 아니어서 종료할 수 없습니다.');
+      const updated = await merchantApi.endMerchantCampaign(latest.id);
+      setMerchantCampaigns((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setNotice({ title: '캠페인 종료 완료', message: '게시된 캠페인을 종료했습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '캠페인 종료에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function copyMerchantCampaign(campaign: MerchantCampaignDto) {
+    if (!merchantApi || busyId) return;
+    setBusyId(`campaign:${campaign.id}`);
+    setHttpActionError(null);
+    try {
+      const copied = await merchantApi.copyMerchantCampaign(campaign.id);
+      setMerchantCampaigns((prev) => [copied, ...prev]);
+      setNotice({ title: '캠페인 복사 완료', message: '새 캠페인 초안을 만들었습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : '캠페인 복사에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function deleteMerchantCampaign() {
+    if (!merchantApi || !campaignDeleteTarget || busyId) return;
+    const campaign = campaignDeleteTarget;
+    setBusyId(`campaign:${campaign.id}`);
+    setHttpActionError(null);
+    try {
+      await merchantApi.deleteMerchantCampaign(campaign.id);
+      setCampaignDeleteTarget(null);
+      const latest = await merchantApi.listMerchantCampaigns();
+      setMerchantCampaigns(latest);
+      setNotice({ title: '캠페인 삭제 완료', message: '캠페인을 삭제했습니다.' });
+    } catch (e) {
+      setHttpActionError(e instanceof ApiError ? e.message : '캠페인 삭제에 실패했습니다.');
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function toggleOnOff(c: CouponCampaign, v: boolean) {
     if (busyId) return;
@@ -166,6 +364,167 @@ export function CouponListScreen({
           : [];
 
   const archivedCampaigns = campaigns.filter((c) => c.archived || c.status === 'ENDED' || c.status === 'OFF');
+
+  if (API_MODE === 'http') {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <ScreenTitle title="쿠폰" subtitle="쿠폰과 별도 캠페인을 각각 관리하세요." />
+        {httpActionError ? <Text style={{ color: COLORS.danger, fontSize: 13, marginTop: 8 }}>{httpActionError}</Text> : null}
+
+        <Card style={{ marginTop: 12 }}>
+          <Text style={{ color: COLORS.text, fontSize: 18, fontWeight: '800' as const }}>쿠폰</Text>
+          <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 19, marginTop: 4, marginBottom: 12 }}>
+            제목만으로 쿠폰 초안을 만들고 게시할 수 있습니다.
+          </Text>
+          <AppTextInput
+            value={legacyTitle}
+            onChangeText={setLegacyTitle}
+            maxLength={120}
+            accessibilityLabel="쿠폰 제목"
+          />
+          <SecondaryButton
+            title={busyId === 'legacy:create' ? '처리 중…' : '제목으로 쿠폰 초안 만들기'}
+            onPress={() => void createLegacyCoupon()}
+            disabled={!legacyTitle.trim() || legacyTitle.trim().length > 120 || !!busyId}
+          />
+        </Card>
+
+        {httpLoading ? <LoadingView /> : legacyError ? <ErrorState message={legacyError} onRetry={() => void loadHttpData()} /> : legacyCoupons.length === 0 ? (
+          <EmptyState icon="ticket" title="쿠폰이 없습니다" message="제목을 입력해 쿠폰 초안을 만들어 보세요." />
+        ) : legacyCoupons.map((coupon) => (
+          <Card key={coupon.id}>
+            <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' as const }}>{coupon.title}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 7 }}>ID · {coupon.id}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>상태 · {coupon.status}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>생성 · {formatDateTime(coupon.created_at)}</Text>
+            {coupon.status === 'draft' ? (
+              <View style={{ marginTop: 10 }}>
+                <SecondaryButton
+                  title={busyId === `legacy:${coupon.id}` ? '처리 중…' : '게시'}
+                  onPress={() => void publishLegacyCoupon(coupon)}
+                  disabled={!!busyId}
+                />
+              </View>
+            ) : null}
+          </Card>
+        ))}
+
+        <View style={{ marginTop: 14, marginBottom: 8 }}>
+          <ScreenTitle title="캠페인" subtitle="쿠폰과 별개인 캠페인 리소스입니다." />
+        </View>
+        <Card>
+          <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' as const }}>캠페인 초안 만들기</Text>
+          <AppTextInput
+            value={campaignTitle}
+            onChangeText={setCampaignTitle}
+            accessibilityLabel="캠페인 제목"
+          />
+          <AppTextInput
+            value={campaignBody}
+            onChangeText={setCampaignBody}
+            multiline
+            style={{ height: 96, textAlignVertical: 'top' }}
+            accessibilityLabel="캠페인 내용"
+          />
+          <SecondaryButton
+            title={busyId === 'campaign:create' ? '처리 중…' : '캠페인 초안 만들기'}
+            onPress={() => void createMerchantCampaign()}
+            disabled={!merchantApi || !campaignTitle.trim() || !campaignBody.trim() || !!busyId}
+          />
+        </Card>
+        {editingCampaign ? (
+          <Card>
+            <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' as const }}>초안 편집 · {editingCampaign.id}</Text>
+            <AppTextInput
+              value={editCampaignTitle}
+              onChangeText={setEditCampaignTitle}
+              accessibilityLabel="편집할 캠페인 제목"
+            />
+            <AppTextInput
+              value={editCampaignBody}
+              onChangeText={setEditCampaignBody}
+              multiline
+              style={{ height: 96, textAlignVertical: 'top' }}
+              accessibilityLabel="편집할 캠페인 내용"
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <SecondaryButton title="취소" onPress={() => setEditingCampaign(null)} disabled={!!busyId} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <SecondaryButton
+                  title={busyId === `campaign:${editingCampaign.id}` ? '처리 중…' : '저장'}
+                  onPress={() => void saveCampaignEdit()}
+                  disabled={!editCampaignTitle.trim() || !editCampaignBody.trim() || !!busyId}
+                />
+              </View>
+            </View>
+          </Card>
+        ) : null}
+        {merchantCampaignError ? <ErrorState message={merchantCampaignError} onRetry={() => void loadHttpData()} /> : merchantCampaigns.length === 0 ? (
+          <EmptyState icon="folder" title="캠페인이 없습니다" message="캠페인을 만들면 이곳에 표시됩니다." />
+        ) : merchantCampaigns.map((campaign) => (
+          <Card key={campaign.id}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' as const, flex: 1 }}>{campaign.title}</Text>
+              <StatusBadge label={campaign.status} tone={campaign.status === 'published' ? 'success' : campaign.status === 'draft' ? 'warning' : 'neutral'} />
+            </View>
+            <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 19, marginTop: 8 }}>{campaign.body}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 8 }}>ID · {campaign.id} · 연결 쿠폰 ID · {campaign.linked_coupon_id ?? '없음'}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>시작 · {formatDateTime(campaign.starts_at)} · 종료 · {formatDateTime(campaign.ends_at)}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>버전 · {campaign.version}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>생성 · {formatDateTime(campaign.created_at)} · 수정 · {formatDateTime(campaign.updated_at)}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              {campaign.status === 'draft' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SecondaryButton title="초안 편집" onPress={() => void beginCampaignEdit(campaign)} disabled={!!busyId} />
+                </View>
+              ) : null}
+              {campaign.status === 'draft' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SecondaryButton title="게시" onPress={() => void publishMerchantCampaign(campaign)} disabled={!!busyId} />
+                </View>
+              ) : null}
+              {campaign.status === 'published' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SecondaryButton title="종료" onPress={() => void endMerchantCampaign(campaign)} disabled={!!busyId} />
+                </View>
+              ) : null}
+              {campaign.status !== 'deleted' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SecondaryButton title="복사" onPress={() => void copyMerchantCampaign(campaign)} disabled={!!busyId} />
+                </View>
+              ) : null}
+              {campaign.status !== 'deleted' ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <SecondaryButton title="삭제" onPress={() => { setHttpActionError(null); setCampaignDeleteTarget(campaign); }} disabled={!!busyId} />
+                </View>
+              ) : null}
+            </View>
+          </Card>
+        ))}
+        <Pressable onPress={() => void loadHttpData()} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 8 }}>
+          <Text style={{ color: COLORS.accent, fontSize: 13, fontWeight: '600' as const }}>새로고침</Text>
+        </Pressable>
+        <ConfirmDialog
+          visible={!!campaignDeleteTarget}
+          title="캠페인을 삭제할까요?"
+          message={campaignDeleteTarget ? `'${campaignDeleteTarget.title}' 캠페인을 삭제합니다.${httpActionError ? `\n${httpActionError}` : ''}` : ''}
+          confirmLabel="삭제"
+          danger
+          busy={!!campaignDeleteTarget && busyId === `campaign:${campaignDeleteTarget.id}`}
+          onCancel={() => { if (!busyId) setCampaignDeleteTarget(null); }}
+          onConfirm={() => void deleteMerchantCampaign()}
+        />
+        <NoticeDialog
+          visible={!!notice}
+          title={notice?.title ?? ''}
+          message={notice?.message ?? ''}
+          onClose={() => setNotice(null)}
+        />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>

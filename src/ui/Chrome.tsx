@@ -21,6 +21,7 @@ const TABS: { key: TabKey; label: string; icon: LineIconName }[] = [
 export function TopHeader({
   storeName,
   storeIndustry,
+  showStore = true,
   notifSoundOn,
   unreadCount = 0,
   onToggleNotifSound,
@@ -30,6 +31,7 @@ export function TopHeader({
 }: {
   storeName?: string;
   storeIndustry?: string;
+  showStore?: boolean;
   notifSoundOn: boolean;
   unreadCount?: number;
   onToggleNotifSound: (v: boolean) => void;
@@ -43,19 +45,23 @@ export function TopHeader({
         <Text style={styles.logo}>팅커벨</Text>
       </Pressable>
 
-      <Pressable onPress={onPressStore} style={styles.storeBtn} accessibilityLabel="매장 전환">
-        <View style={styles.storeInner}>
-          <Text style={styles.storeName} numberOfLines={1}>
-            {storeName ?? '매장을 선택하세요'}
-          </Text>
-          <LineIcon name="chevronDown" size={14} color={COLORS.accent} />
-        </View>
-        {storeIndustry ? (
-          <Text style={styles.storeIndustry} numberOfLines={1}>
-            {storeIndustry}
-          </Text>
-        ) : null}
-      </Pressable>
+      {showStore ? (
+        <Pressable onPress={onPressStore} style={styles.storeBtn} accessibilityLabel="매장 전환">
+          <View style={styles.storeInner}>
+            <Text style={styles.storeName} numberOfLines={1}>
+              {storeName ?? '매장을 선택하세요'}
+            </Text>
+            <LineIcon name="chevronDown" size={14} color={COLORS.accent} />
+          </View>
+          {storeIndustry ? (
+            <Text style={styles.storeIndustry} numberOfLines={1}>
+              {storeIndustry}
+            </Text>
+          ) : null}
+        </Pressable>
+      ) : (
+        <View style={styles.storeBtn} />
+      )}
 
       <View style={styles.headerRight}>
         <Pressable onPress={onPressNotifications} style={styles.iconBtn} accessibilityLabel="알림 목록">

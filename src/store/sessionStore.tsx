@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ApiError, createBusinessApi, type BusinessApi } from '../api';
 import type { ExtendedApi } from '../api/extendedApi';
-import { createExtendedApi } from '../api/extendedIndex';
+import { createExtendedApi, createMerchantExtensionsApi } from '../api/extendedIndex';
+import type { MerchantExtensionsApi } from '../api/merchantExtensionsApi';
 import { tokenStore } from '../api/tokenStore';
 import { IS_MOCK_MODE } from '../config';
 import type { Store } from '../types';
@@ -11,6 +12,7 @@ type SessionStatus = 'loading' | 'signedOut' | 'signedIn';
 interface SessionContextValue {
   api: BusinessApi;
   extApi: ExtendedApi;
+  merchantApi: MerchantExtensionsApi | null;
   status: SessionStatus;
   stores: Store[];
   selectedStore: Store | null;
@@ -26,6 +28,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const api = useMemo(() => createBusinessApi(), []);
   const extApi = useMemo(() => createExtendedApi(), []);
+  const merchantApi = useMemo(() => (IS_MOCK_MODE ? null : createMerchantExtensionsApi()), []);
   const [status, setStatus] = useState<SessionStatus>('loading');
   const [stores, setStores] = useState<Store[]>([]);
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
@@ -46,14 +49,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const token = IS_MOCK_MODE ? null : await tokenStore.getAccessToken();
-        if (token || IS_MOCK_MODE) {
+        if (IS_MOCK_MODE) {
           try {
             await loadStores();
             if (!cancelled) setStatus('signedIn');
           } catch {
-            if (!IS_MOCK_MODE) await tokenStore.clear().catch(() => undefined);
             if (!cancelled) setStatus('signedOut');
           }
+        } else if (token && !cancelled) {
+          // The QA contract has no store-list route; authenticated raw DTO screens are account-scoped.
+          setStatus('signedIn');
         } else if (!cancelled) {
           setStatus('signedOut');
         }
@@ -69,6 +74,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       await api.login(email.trim(), password);
+      if (!IS_MOCK_MODE) {
+        setStores([]);
+        setSelectedStore(null);
+        setStatus('signedIn');
+        return;
+      }
       try {
         await loadStores();
       } catch (error) {
@@ -99,6 +110,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const value: SessionContextValue = {
     api,
     extApi,
+    merchantApi,
     status,
     stores,
     selectedStore,

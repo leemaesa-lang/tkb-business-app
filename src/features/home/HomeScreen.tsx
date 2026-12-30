@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { ApiError } from '../../api';
+import { API_MODE } from '../../config';
+import type { MerchantExtensionsApi } from '../../api/merchantExtensionsApi';
 import { useSession } from '../../store/sessionStore';
 import {
   Card,
@@ -22,7 +24,7 @@ import {
   isFinalStatus,
   visiblePhone,
 } from '../../domain/reservations';
-import type { Reservation } from '../../types';
+import type { MerchantConversationDto, MerchantReservationDto, MerchantReservationStatus, Reservation } from '../../types';
 
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -56,7 +58,17 @@ function toneOf(s: Reservation['status']): 'warning' | 'success' | 'danger' | 'n
   return 'neutral';
 }
 
-export function HomeScreen({ onOpenChat }: { onOpenChat: (reservation: Reservation) => void }) {
+interface HomeScreenProps {
+  onOpenChat: (reservation: Reservation) => void;
+  onOpenConversation?: (conversationId: number) => void;
+}
+
+export function HomeScreen({ onOpenChat, onOpenConversation }: HomeScreenProps) {
+  if (API_MODE === 'http') return <HttpHomeScreen onOpenConversation={onOpenConversation} />;
+  return <LegacyHomeScreen onOpenChat={onOpenChat} />;
+}
+
+function LegacyHomeScreen({ onOpenChat }: { onOpenChat: (reservation: Reservation) => void }) {
   const { extApi, selectedStore, storeEpoch } = useSession();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -207,6 +219,197 @@ export function HomeScreen({ onOpenChat }: { onOpenChat: (reservation: Reservati
         message={notice?.message ?? ''}
         onClose={() => setNotice(null)}
       />
+    </ScrollView>
+  );
+}
+
+const MERCHANT_RESERVATION_ACTIONS: Record<MerchantReservationStatus, { status: MerchantReservationStatus; label: string }[]> = {
+  pending: [
+    { status: 'approved', label: '승인' },
+    { status: 'rejected', label: '거절' },
+    { status: 'cancelled', label: '취소' },
+  ],
+  approved: [
+    { status: 'visited', label: '방문 완료' },
+    { status: 'no_show', label: '노쇼' },
+    { status: 'cancelled', label: '취소' },
+  ],
+  rejected: [],
+  visited: [],
+  no_show: [],
+  cancelled: [],
+};
+
+const MERCHANT_RESERVATION_LABELS: Record<MerchantReservationStatus, string> = {
+  pending: '승인 대기',
+  approved: '예약 승인',
+  rejected: '거절됨',
+  visited: '방문 완료',
+  no_show: '노쇼',
+  cancelled: '취소됨',
+};
+
+function merchantReservationTone(status: MerchantReservationStatus): 'warning' | 'success' | 'danger' | 'neutral' {
+  if (status === 'pending') return 'warning';
+  if (status === 'approved' || status === 'visited') return 'success';
+  if (status === 'rejected' || status === 'no_show') return 'danger';
+  return 'neutral';
+}
+
+function merchantDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${WEEKDAY[d.getDay()]}요일 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function merchantApiError(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
+}
+
+function HttpHomeScreen({ onOpenConversation }: { onOpenConversation?: (conversationId: number) => void }) {
+  const { merchantApi } = useSession() as ReturnType<typeof useSession> & { merchantApi: MerchantExtensionsApi | null };
+  const [reservations, setReservations] = useState<MerchantReservationDto[]>([]);
+  const [conversations, setConversations] = useState<MerchantConversationDto[]>([]);
+  const [reservationLoading, setReservationLoading] = useState(true);
+  const [conversationLoading, setConversationLoading] = useState(true);
+  const [reservationError, setReservationError] = useState<string | null>(null);
+  const [conversationError, setConversationError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
+
+  const loadReservations = useCallback(async () => {
+    if (!merchantApi) {
+      setReservationLoading(false);
+      setReservationError('QA 예약 API를 사용할 수 없습니다. 세션을 확인해 주세요.');
+      return;
+    }
+    setReservationLoading(true);
+    setReservationError(null);
+    try {
+      setReservations(await merchantApi.listMerchantReservations({ limit: 100 }));
+    } catch (error) {
+      setReservationError(merchantApiError(error, '예약 목록을 불러오지 못했습니다.'));
+    } finally {
+      setReservationLoading(false);
+    }
+  }, [merchantApi]);
+
+  const loadConversations = useCallback(async () => {
+    if (!merchantApi) {
+      setConversationLoading(false);
+      setConversationError('QA 대화 API를 사용할 수 없습니다. 세션을 확인해 주세요.');
+      return;
+    }
+    setConversationLoading(true);
+    setConversationError(null);
+    try {
+      setConversations(await merchantApi.listMerchantConversations({ limit: 100 }));
+    } catch (error) {
+      setConversationError(merchantApiError(error, '대화 목록을 불러오지 못했습니다.'));
+    } finally {
+      setConversationLoading(false);
+    }
+  }, [merchantApi]);
+
+  useEffect(() => {
+    void loadReservations();
+  }, [loadReservations]);
+
+  useEffect(() => {
+    void loadConversations();
+  }, [loadConversations]);
+
+  async function changeStatus(reservation: MerchantReservationDto, status: MerchantReservationStatus, label: string) {
+    if (!merchantApi || busyId !== null) return;
+    setBusyId(reservation.id);
+    try {
+      const updated = await merchantApi.changeMerchantReservationStatus(reservation.id, status, reservation.version);
+      setReservations((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (error) {
+      setNotice({ title: '처리 실패', message: merchantApiError(error, `${label} 처리에 실패했습니다.`) });
+      if (error instanceof ApiError && error.code === 'CONFLICT') void loadReservations();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const orderedReservations = [...reservations].sort(
+    (a, b) => new Date(a.appointment_at).getTime() - new Date(b.appointment_at).getTime(),
+  );
+  const orderedConversations = [...conversations].sort(
+    (a, b) => (b.last_message_at ?? '').localeCompare(a.last_message_at ?? ''),
+  );
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+      <ScreenTitle title="방문 예약" subtitle="예약 정보를 확인하고 허용된 상태 변경을 처리하세요." />
+      {reservationLoading ? <LoadingView label="예약 목록을 불러오는 중…" /> : reservationError ? (
+        <ErrorState message={reservationError} onRetry={() => void loadReservations()} />
+      ) : orderedReservations.length === 0 ? (
+        <EmptyState icon="calendar" title="예약이 없습니다" message="현재 확인할 예약이 없습니다." actionLabel="새로고침" onAction={() => void loadReservations()} />
+      ) : (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 4 }}>
+            <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' as const }}>예약 일정</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 13 }}>{orderedReservations.length}건</Text>
+          </View>
+          {orderedReservations.map((reservation) => (
+            <Card key={reservation.id}>
+              <View style={{ gap: 6 }}>
+                <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: '700' as const }}>{merchantDateTime(reservation.appointment_at)}</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 13 }}>소비자 참조: {reservation.consumer_ref}</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 13 }}>인원: {reservation.party_size}명</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 19 }}>요청사항: {reservation.note ?? '없음'}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
+                  <StatusBadge label={MERCHANT_RESERVATION_LABELS[reservation.status]} tone={merchantReservationTone(reservation.status)} />
+                  <Text style={{ color: COLORS.faint, fontSize: 12 }}>버전 {reservation.version}</Text>
+                </View>
+              </View>
+              {MERCHANT_RESERVATION_ACTIONS[reservation.status].length > 0 ? (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                  {MERCHANT_RESERVATION_ACTIONS[reservation.status].map((action) => (
+                    <View key={action.status} style={{ flex: 1, minWidth: 90 }}>
+                      {action.status === 'approved' ? (
+                        <PrimaryButton title={busyId === reservation.id ? '처리 중…' : action.label} onPress={() => void changeStatus(reservation, action.status, action.label)} loading={busyId === reservation.id} disabled={busyId !== null && busyId !== reservation.id} busyLabel="처리 중…" />
+                      ) : (
+                        <SecondaryButton title={busyId === reservation.id ? '처리 중…' : action.label} onPress={() => void changeStatus(reservation, action.status, action.label)} disabled={busyId !== null} />
+                      )}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </Card>
+          ))}
+        </>
+      )}
+
+      <View style={{ marginTop: 14, marginBottom: 4 }}>
+        <ScreenTitle title="1:1 대화" subtitle="예약·지원자와 연결을 추정하지 않고 서버 대화를 표시합니다." />
+      </View>
+      {conversationLoading ? <LoadingView label="대화 목록을 불러오는 중…" /> : conversationError ? (
+        <ErrorState message={conversationError} onRetry={() => void loadConversations()} />
+      ) : orderedConversations.length === 0 ? (
+        <EmptyState icon="folder" title="대화가 없습니다" message="현재 표시할 대화가 없습니다." actionLabel="새로고침" onAction={() => void loadConversations()} />
+      ) : orderedConversations.map((conversation) => (
+        <Card key={conversation.id}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: '700' as const, flex: 1 }} numberOfLines={1}>
+              소비자 참조: {conversation.consumer_ref}
+            </Text>
+            <StatusBadge label={conversation.status === 'open' ? '열림' : '닫힘'} tone={conversation.status === 'open' ? 'success' : 'neutral'} />
+          </View>
+          <Text style={{ color: COLORS.faint, fontSize: 12, marginTop: 6 }}>
+            마지막 메시지: {conversation.last_message_at ? merchantDateTime(conversation.last_message_at) : '없음'}
+          </Text>
+          {onOpenConversation ? (
+            <View style={{ marginTop: 10 }}>
+              <SecondaryButton title="대화 열기" onPress={() => onOpenConversation(conversation.id)} />
+            </View>
+          ) : null}
+        </Card>
+      ))}
+      <NoticeDialog visible={!!notice} title={notice?.title ?? ''} message={notice?.message ?? ''} onClose={() => setNotice(null)} />
     </ScrollView>
   );
 }

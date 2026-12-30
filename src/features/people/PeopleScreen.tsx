@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { ApiError } from '../../api';
+import { API_MODE } from '../../config';
 import { useSession } from '../../store/sessionStore';
 import {
+  AppTextInput,
   Card,
   EmptyState,
   ErrorBanner,
+  FieldLabel,
   LoadingView,
   NoticeDialog,
   PrimaryButton,
@@ -27,7 +30,12 @@ import {
   splitApplicants,
   visiblePending,
 } from '../../domain/applicants';
-import type { Applicant, CouponCampaign } from '../../types';
+import type {
+  Applicant,
+  CouponCampaign,
+  MerchantApplicationDto,
+  MerchantOpportunityDto,
+} from '../../types';
 
 type SubTab = 'experience' | 'job';
 
@@ -48,7 +56,7 @@ function toneFor(a: Applicant) {
 }
 
 export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => void }) {
-  const { extApi, selectedStore, storeEpoch } = useSession();
+  const { extApi, merchantApi, selectedStore, storeEpoch } = useSession();
   const [sub, setSub] = useState<SubTab>('experience');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +67,36 @@ export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => voi
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [merchantOpportunities, setMerchantOpportunities] = useState<MerchantOpportunityDto[]>([]);
+  const [merchantApplications, setMerchantApplications] = useState<MerchantApplicationDto[]>([]);
+  const [merchantLoading, setMerchantLoading] = useState(true);
+  const [merchantError, setMerchantError] = useState<string | null>(null);
+  const [merchantBusyId, setMerchantBusyId] = useState<number | null>(null);
+  const [creatingOpportunity, setCreatingOpportunity] = useState(false);
+  const [opportunityTitle, setOpportunityTitle] = useState('');
+  const [opportunityDescription, setOpportunityDescription] = useState('');
+
+  const loadMerchantData = useCallback(async (): Promise<boolean> => {
+    if (API_MODE !== 'http') return false;
+    setMerchantLoading(true);
+    setMerchantError(null);
+    try {
+      if (!merchantApi) throw new Error('HTTP 사업자 API를 사용할 수 없습니다. 세션을 확인해 주세요.');
+      const kind = sub === 'job' ? 'job' : 'trial';
+      const opportunities = await merchantApi.listMerchantOpportunities({ kind });
+      const applicationGroups = await Promise.all(
+        opportunities.map((opportunity) => merchantApi.listMerchantOpportunityApplications(opportunity.id)),
+      );
+      setMerchantOpportunities(opportunities);
+      setMerchantApplications(applicationGroups.flat());
+      return true;
+    } catch (e) {
+      setMerchantError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '기회 및 신청 목록을 불러오지 못했습니다.');
+      return false;
+    } finally {
+      setMerchantLoading(false);
+    }
+  }, [merchantApi, sub]);
 
   const load = useCallback(async () => {
     if (!selectedStore) return;
@@ -80,8 +118,12 @@ export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => voi
   }, [extApi, selectedStore, sub]);
 
   useEffect(() => {
-    load();
+    if (API_MODE === 'mock') load();
   }, [load, storeEpoch]);
+
+  useEffect(() => {
+    if (API_MODE === 'http') void loadMerchantData();
+  }, [loadMerchantData, storeEpoch]);
 
   const kindCampaigns = useMemo(
     () => campaigns.filter((c) => (sub === 'job' ? c.kind === 'JOB' : c.kind === 'EXPERIENCE')),
@@ -142,6 +184,175 @@ export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => voi
     setSub(next);
     setExpanded(false);
     setDoneExpanded(false);
+  }
+
+  async function createMerchantOpportunity() {
+    if (API_MODE !== 'http' || !merchantApi || creatingOpportunity) return;
+    const title = opportunityTitle.trim();
+    const description = opportunityDescription.trim();
+    if (!title || !description) {
+      setMerchantError('공고 제목과 설명을 입력해 주세요.');
+      return;
+    }
+    setCreatingOpportunity(true);
+    setMerchantError(null);
+    try {
+      await merchantApi.createMerchantOpportunity({
+        kind: sub === 'job' ? 'job' : 'trial',
+        title,
+        description,
+      });
+      setOpportunityTitle('');
+      setOpportunityDescription('');
+      if (await loadMerchantData()) {
+        setNotice({ title: '공고 생성 완료', message: '공고를 생성하고 목록을 새로 불러왔습니다.' });
+      }
+    } catch (e) {
+      setMerchantError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '공고를 생성하지 못했습니다.');
+    } finally {
+      setCreatingOpportunity(false);
+    }
+  }
+
+  async function updateMerchantApplication(application: MerchantApplicationDto, status: 'selected' | 'rejected') {
+    if (API_MODE !== 'http' || !merchantApi || merchantBusyId !== null || application.status !== 'submitted') return;
+    setMerchantBusyId(application.id);
+    setMerchantError(null);
+    try {
+      await merchantApi.updateMerchantApplication(application.id, status);
+      if (await loadMerchantData()) {
+        setNotice({ title: '신청 처리 완료', message: `신청 상태를 ${status}로 변경하고 목록을 새로 불러왔습니다.` });
+      }
+    } catch (e) {
+      setMerchantError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '신청 상태를 변경하지 못했습니다.');
+    } finally {
+      setMerchantBusyId(null);
+    }
+  }
+
+  async function archiveMerchantApplication(application: MerchantApplicationDto) {
+    if (API_MODE !== 'http' || !merchantApi || merchantBusyId !== null || application.status !== 'submitted') return;
+    setMerchantBusyId(application.id);
+    setMerchantError(null);
+    try {
+      await merchantApi.archiveMerchantApplication(application.id);
+      if (await loadMerchantData()) {
+        setNotice({ title: '신청 보관 완료', message: '신청을 보관하고 목록을 새로 불러왔습니다.' });
+      }
+    } catch (e) {
+      setMerchantError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : '신청을 보관하지 못했습니다.');
+    } finally {
+      setMerchantBusyId(null);
+    }
+  }
+
+  function renderMerchantScreen() {
+    const kindLabel = sub === 'job' ? '알바' : '체험단';
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <ScreenTitle title="기회 공고 및 신청" subtitle="서버에 저장된 공고와 신청 정보를 확인하고 처리하세요." />
+
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+          {(['experience', 'job'] as const).map((tab) => (
+            <Pressable
+              key={tab}
+              onPress={() => switchSub(tab)}
+              style={{ flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: sub === tab ? COLORS.accentSoft : COLORS.card, borderColor: sub === tab ? COLORS.accent : COLORS.cardBorder }}
+            >
+              <Text style={{ color: sub === tab ? COLORS.accent : COLORS.sub, fontSize: 14, fontWeight: '800' }}>{tab === 'job' ? '알바 공고' : '체험단 공고'}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <View style={{ height: 12 }} />
+        <ErrorBanner message={merchantError} />
+
+        <Card>
+          <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800', marginBottom: 12 }}>{kindLabel} 공고 생성</Text>
+          <FieldLabel>공고 제목</FieldLabel>
+          <AppTextInput value={opportunityTitle} onChangeText={setOpportunityTitle} placeholder="공고 제목" maxLength={160} />
+          <FieldLabel>공고 설명</FieldLabel>
+          <AppTextInput
+            value={opportunityDescription}
+            onChangeText={setOpportunityDescription}
+            placeholder="공고 설명"
+            multiline
+            textAlignVertical="top"
+            style={{ height: 120 }}
+            maxLength={4000}
+          />
+          <PrimaryButton
+            title={creatingOpportunity ? '생성 중…' : '공고 생성'}
+            onPress={() => void createMerchantOpportunity()}
+            loading={creatingOpportunity}
+            busyLabel="생성 중…"
+            disabled={!opportunityTitle.trim() || !opportunityDescription.trim() || merchantBusyId !== null}
+          />
+        </Card>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+          <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '800' }}>공고 목록</Text>
+          <SecondaryButton title="새로고침" onPress={() => void loadMerchantData()} disabled={merchantLoading || merchantBusyId !== null} />
+        </View>
+
+        {merchantLoading ? (
+          <LoadingView />
+        ) : merchantOpportunities.length === 0 ? (
+          <EmptyState icon="people" title={`${kindLabel} 공고가 없습니다`} message="공고를 생성하면 여기에 표시됩니다." />
+        ) : (
+          merchantOpportunities.map((opportunity) => {
+            const applications = merchantApplications.filter((application) => application.opportunity_id === opportunity.id);
+            return (
+              <Card key={opportunity.id}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '800', flex: 1 }}>{opportunity.title}</Text>
+                  <StatusBadge label={opportunity.status} tone={opportunity.status === 'published' ? 'success' : 'neutral'} />
+                </View>
+                <Text style={{ color: COLORS.faint, fontSize: 12, marginTop: 5 }}>공고 ID {opportunity.id} · 종류 {opportunity.kind}</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 14, lineHeight: 21, marginTop: 10 }}>{opportunity.description}</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 13, marginTop: 8 }}>마감 시각: {opportunity.deadline_at ? formatDateTime(opportunity.deadline_at) : '미설정'}</Text>
+
+                <View style={{ height: 1, backgroundColor: COLORS.cardBorder, marginVertical: 14 }} />
+                <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: '800', marginBottom: 10 }}>신청 목록 ({applications.length})</Text>
+                {applications.length === 0 ? (
+                  <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 19 }}>이 공고에 표시할 신청이 없습니다.</Text>
+                ) : applications.map((application) => (
+                  <View key={application.id} style={{ backgroundColor: COLORS.bgElevated, borderRadius: 12, borderWidth: 1, borderColor: COLORS.cardBorder, padding: 12, marginBottom: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <Text style={{ color: COLORS.text, fontSize: 13, fontWeight: '800' }}>신청 ID {application.id}</Text>
+                      <StatusBadge label={application.status} tone={application.status === 'selected' ? 'success' : application.status === 'rejected' ? 'danger' : application.status === 'submitted' ? 'warning' : 'neutral'} />
+                    </View>
+                    <Text style={{ color: COLORS.sub, fontSize: 13, marginTop: 8 }}>소비자 참조: {application.consumer_ref}</Text>
+                    <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 19, marginTop: 6 }}>답변: {application.answer}</Text>
+                    <Text style={{ color: COLORS.faint, fontSize: 12, marginTop: 6 }}>신청 시각: {formatDateTime(application.created_at)}</Text>
+                    {application.status === 'submitted' ? (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <SecondaryButton title="반려" onPress={() => void updateMerchantApplication(application, 'rejected')} disabled={merchantBusyId !== null || creatingOpportunity} loading={merchantBusyId === application.id} />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <PrimaryButton title="선정" onPress={() => void updateMerchantApplication(application, 'selected')} disabled={merchantBusyId !== null || creatingOpportunity} loading={merchantBusyId === application.id} busyLabel="처리 중…" />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <SecondaryButton title="보관" onPress={() => void archiveMerchantApplication(application)} disabled={merchantBusyId !== null || creatingOpportunity} loading={merchantBusyId === application.id} />
+                        </View>
+                      </View>
+                    ) : null}
+                  </View>
+                ))}
+              </Card>
+            );
+          })
+        )}
+
+        <NoticeDialog
+          visible={!!notice}
+          title={notice?.title ?? ''}
+          message={notice?.message ?? ''}
+          onClose={() => setNotice(null)}
+        />
+      </ScrollView>
+    );
   }
 
   function renderExperienceCard(a: Applicant) {
@@ -315,6 +526,8 @@ export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => voi
   }
 
   const renderCard = sub === 'job' ? renderJobCard : renderExperienceCard;
+
+  if (API_MODE === 'http') return renderMerchantScreen();
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>

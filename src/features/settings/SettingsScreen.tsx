@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MerchantExtensionsApi } from '../../api/merchantExtensionsApi';
 import {
   Linking,
   Modal,
@@ -59,7 +60,19 @@ import {
   type RoadAddressSelection,
 } from '../../domain/settings';
 import { validatePartnerAccount } from '../../domain/wallet';
-import type { BizCertStatus, DepositCard, Inquiry, Member, PartnerAccount, StoreIdentifiers, StoreProfile } from '../../types';
+import type {
+  BizCertStatus,
+  DepositCard,
+  Inquiry,
+  Member,
+  MerchantMemberDto,
+  MerchantStoreDto,
+  MerchantSupportMessageDto,
+  MerchantSupportTicketDto,
+  PartnerAccount,
+  StoreIdentifiers,
+  StoreProfile,
+} from '../../types';
 
 const CERT_LABEL: Record<BizCertStatus, string> = {
   UNVERIFIED: '인증 전',
@@ -80,7 +93,7 @@ type SettingsView = 'list' | 'storeInfo' | 'pin' | 'inquiry' | 'members';
 type PartnerStep = 'benefits' | 'account';
 
 export function SettingsScreen() {
-  const { extApi, stores, selectedStore, selectStore, signOut, storeEpoch } = useSession();
+  const { extApi, merchantApi, stores, selectedStore, selectStore, signOut, storeEpoch } = useSession();
   const scrollRef = useRef<ScrollViewInstance | null>(null);
 
   const [view, setView] = useState<SettingsView>('list');
@@ -178,6 +191,10 @@ export function SettingsScreen() {
   const [guideOpen, setGuideOpen] = useState(false);
 
   const load = useCallback(async () => {
+    if (merchantApi) {
+      setLoading(false);
+      return;
+    }
     if (!selectedStore) return;
     setLoading(true);
     setError(null);
@@ -221,7 +238,7 @@ export function SettingsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [extApi, selectedStore]);
+  }, [extApi, merchantApi, selectedStore]);
 
   useEffect(() => {
     load();
@@ -677,6 +694,8 @@ export function SettingsScreen() {
       setNotice({ title: '전화 연결 안내', message: `${CORPORATE_INFO.supportPhone} 으로 전화해 주세요.` });
     });
   }
+
+  if (merchantApi) return <HttpSettingsScreen api={merchantApi} onSignOut={signOut} />;
 
   if (loading) {
     return (
@@ -1495,6 +1514,297 @@ export function SettingsScreen() {
         message={notice?.message ?? ''}
         onClose={() => setNotice(null)}
       />
+    </ScrollView>
+  );
+}
+
+function HttpSettingsScreen({ api, onSignOut }: { api: MerchantExtensionsApi; onSignOut: () => Promise<void> }) {
+  type Page = 'home' | 'store' | 'pin' | 'members' | 'support';
+  const [page, setPage] = useState<Page>('home');
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [store, setStore] = useState<MerchantStoreDto | null | undefined>(undefined);
+  const [members, setMembers] = useState<MerchantMemberDto[]>([]);
+  const [tickets, setTickets] = useState<MerchantSupportTicketDto[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [storeName, setStoreName] = useState('');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [ticket, setTicket] = useState<MerchantSupportTicketDto | null>(null);
+  const [messages, setMessages] = useState<MerchantSupportMessageDto[]>([]);
+  const [reply, setReply] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadFailed(false);
+    setError(null);
+    try {
+      const [loadedStore, loadedMembers, loadedTickets] = await Promise.all([
+        api.getMerchantStore(),
+        api.listMerchantMembers(),
+        api.listMerchantSupportTickets(),
+      ]);
+      setStore(loadedStore);
+      setMembers(loadedMembers);
+      setTickets(loadedTickets);
+      if (loadedStore) {
+        setStoreName(loadedStore.store_name);
+        setAddress(loadedStore.address);
+        setPhone(loadedStore.phone);
+        setLatitude(loadedStore.latitude === null ? '' : String(loadedStore.latitude));
+        setLongitude(loadedStore.longitude === null ? '' : String(loadedStore.longitude));
+      }
+    } catch (e) {
+      setLoadFailed(true);
+      setError(e instanceof Error ? e.message : '설정 정보를 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  }, [api]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  function backHome() {
+    setPage('home');
+    setError(null);
+  }
+
+  async function saveStore() {
+    if (!store || busy) return;
+    const latText = latitude.trim();
+    const lonText = longitude.trim();
+    const lat = latText === '' ? null : Number(latText);
+    const lon = lonText === '' ? null : Number(lonText);
+    if ((latText === '') !== (lonText === '') || (lat !== null && !Number.isFinite(lat)) || (lon !== null && !Number.isFinite(lon))) {
+      setError('위도와 경도는 모두 비우거나 유효한 숫자로 함께 입력해 주세요.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.updateMerchantStore({
+        store_name: storeName,
+        address,
+        phone,
+        latitude: lat,
+        longitude: lon,
+      });
+      setStore(updated);
+      setStoreName(updated.store_name);
+      setAddress(updated.address);
+      setPhone(updated.phone);
+      setLatitude(updated.latitude === null ? '' : String(updated.latitude));
+      setLongitude(updated.longitude === null ? '' : String(updated.longitude));
+      backHome();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '매장 정보를 저장하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePin() {
+    if (busy) return;
+    if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) {
+      setError('현재 PIN과 새 PIN을 각각 숫자 4자리로 입력해 주세요.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.changeMerchantStorePin(currentPin, newPin);
+      setCurrentPin('');
+      setNewPin('');
+      backHome();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'PIN을 변경하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openTicket(ticketId: number) {
+    setBusy(true);
+    setError(null);
+    try {
+      const [loadedTicket, loadedMessages] = await Promise.all([
+        api.getMerchantSupportTicket(ticketId),
+        api.listMerchantSupportTicketMessages(ticketId),
+      ]);
+      setTicket(loadedTicket);
+      setMessages(loadedMessages);
+      setReply('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '문의 내용을 불러오지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendReply() {
+    if (!ticket || !reply.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.sendMerchantSupportTicketMessage(ticket.id, reply.trim());
+      setReply('');
+      const [loadedTicket, loadedMessages] = await Promise.all([
+        api.getMerchantSupportTicket(ticket.id),
+        api.listMerchantSupportTicketMessages(ticket.id),
+      ]);
+      setTicket(loadedTicket);
+      setMessages(loadedMessages);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '답변을 전송하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateTicketStatus(status: 'waiting_consumer' | 'closed') {
+    if (!ticket || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.updateMerchantSupportTicket(ticket.id, status);
+      setTicket(updated);
+      setTickets((prev) => prev.map((item) => item.id === updated.id ? updated : item));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '문의 상태를 변경하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16 }}><ScreenTitle title="설정" /><LoadingView label="설정 정보를 불러오는 중입니다." /></ScrollView>;
+  }
+
+  if (loadFailed) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <ScreenTitle title="설정" />
+        <ErrorBanner message={error} />
+        <SecondaryButton title="다시 불러오기" onPress={() => void load()} />
+        <View style={{ height: 8 }} />
+        <SecondaryButton title="로그아웃" onPress={() => void onSignOut()} />
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+      <ScreenTitle title="설정" subtitle="매장 정보·PIN·구성원·고객센터 문의를 관리하세요." />
+      <View style={{ height: 12 }} />
+      <ErrorBanner message={error} />
+      {error && store === undefined ? <SecondaryButton title="다시 불러오기" onPress={() => void load()} /> : null}
+
+      {page === 'home' ? (
+        <>
+          {store === null ? (
+            <Card><Text style={{ color: COLORS.text, fontSize: 15, fontWeight: '700' }}>매장 미등록</Text><Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 20, marginTop: 6 }}>서버에 등록된 매장이 없습니다. 이 화면에서는 매장을 새로 만들거나 정보를 추정하지 않습니다.</Text></Card>
+          ) : store ? (
+            <MenuCard title="매장정보" description={`${store.store_name} · ${store.address}`} onPress={() => setPage('store')} />
+          ) : (
+            <Card><Text style={{ color: COLORS.sub, fontSize: 13 }}>매장 정보를 확인할 수 없습니다.</Text></Card>
+          )}
+          <MenuCard title="매장 쿠폰 PIN 변경" description="현재 PIN과 새 PIN을 숫자 4자리로 입력합니다." onPress={() => { setError(null); setPage('pin'); }} />
+          <MenuCard title="구성원" description={`${members.length}명 · 초대 및 역할 변경은 지원되지 않습니다.`} onPress={() => setPage('members')} />
+          <MenuCard title="고객센터 문의" description={`${tickets.length}건 · 기존 문의의 답변과 허용된 상태 변경만 지원합니다.`} onPress={() => { setTicket(null); setPage('support'); }} />
+          <View style={{ marginTop: 18 }}><SecondaryButton title="설정 새로고침" onPress={() => void load()} /></View>
+          <View style={{ marginTop: 8 }}><SecondaryButton title="로그아웃" onPress={() => void onSignOut()} /></View>
+        </>
+      ) : null}
+
+      {page === 'store' ? (
+        <>
+          <DetailHeader title="매장정보" onBack={backHome} />
+          {store === null ? <Card><Text style={{ color: COLORS.text, fontSize: 14 }}>매장 미등록</Text></Card> : store ? (
+            <Card>
+              <FieldLabel>매장명</FieldLabel><AppTextInput value={storeName} onChangeText={setStoreName} />
+              <FieldLabel>주소</FieldLabel><AppTextInput value={address} onChangeText={setAddress} />
+              <FieldLabel>전화번호</FieldLabel><AppTextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+              <FieldLabel>위도</FieldLabel><AppTextInput value={latitude} onChangeText={setLatitude} keyboardType="decimal-pad" placeholder="null은 비워 두세요" />
+              <FieldLabel>경도</FieldLabel><AppTextInput value={longitude} onChangeText={setLongitude} keyboardType="decimal-pad" placeholder="null은 비워 두세요" />
+              <PrimaryButton title="저장하기" onPress={() => void saveStore()} loading={busy} busyLabel="저장 중…" />
+            </Card>
+          ) : <EmptyView message="매장 정보를 확인할 수 없습니다. 먼저 새로고침해 주세요." />}
+        </>
+      ) : null}
+
+      {page === 'pin' ? (
+        <>
+          <DetailHeader title="매장 쿠폰 PIN 변경" onBack={backHome} />
+          <Card>
+            <FieldLabel>현재 PIN (숫자 4자리)</FieldLabel>
+            <AppTextInput value={currentPin} onChangeText={(value) => setCurrentPin(value.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" secureTextEntry placeholder="현재 PIN" />
+            <FieldLabel>새 PIN (숫자 4자리)</FieldLabel>
+            <AppTextInput value={newPin} onChangeText={(value) => setNewPin(value.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" secureTextEntry placeholder="새 PIN" />
+            <PrimaryButton title="PIN 변경" onPress={() => void changePin()} loading={busy} busyLabel="변경 중…" />
+          </Card>
+        </>
+      ) : null}
+
+      {page === 'members' ? (
+        <>
+          <DetailHeader title="구성원" onBack={backHome} />
+          {members.length === 0 ? <EmptyView message="구성원이 없습니다." /> : members.map((member) => (
+            <Card key={member.auth_id}>
+              <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: '700' }}>{member.login_id}</Text>
+              <Text style={{ color: COLORS.sub, fontSize: 13, marginTop: 4 }}>역할: {member.role ?? '미지정'} · {member.is_active ? '활성' : '비활성'}</Text>
+            </Card>
+          ))}
+          <Card><Text style={{ color: COLORS.faint, fontSize: 12, lineHeight: 18 }}>계약에 구성원 초대 및 역할 변경 기능이 없어 이 화면에서는 제공하지 않습니다.</Text></Card>
+        </>
+      ) : null}
+
+      {page === 'support' ? (
+        <>
+          <DetailHeader title="고객센터 문의" onBack={backHome} />
+          {ticket ? (
+            <>
+              <SecondaryButton title="문의 목록으로" onPress={() => { setTicket(null); setError(null); }} />
+              <Card>
+                <Text style={{ color: COLORS.text, fontSize: 15, fontWeight: '700' }}>{ticket.subject}</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 5 }}>상태: {ticket.status} · 소비자: {ticket.consumer_ref}</Text>
+              </Card>
+              {messages.length === 0 ? <EmptyView message="메시지가 없습니다." /> : messages.map((message) => (
+                <Card key={message.id}>
+                  <Text style={{ color: COLORS.text, fontSize: 12, fontWeight: '700' }}>{message.sender_role === 'consumer' ? '소비자' : '매장'} · {message.sender_ref}</Text>
+                  <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 20, marginTop: 5 }}>{message.body}</Text>
+                  <Text style={{ color: COLORS.faint, fontSize: 11, marginTop: 5 }}>{formatDateTime(message.created_at)}</Text>
+                </Card>
+              ))}
+              {ticket.status !== 'closed' ? (
+                <Card>
+                  <FieldLabel>답변</FieldLabel>
+                  <AppTextInput value={reply} onChangeText={setReply} multiline placeholder="답변 내용을 입력하세요" style={{ minHeight: 96 }} />
+                  <PrimaryButton title="답변 전송" onPress={() => void sendReply()} loading={busy} disabled={!reply.trim()} busyLabel="전송 중…" />
+                  <View style={{ height: 8 }} />
+                  <SecondaryButton title="소비자 답변 대기(waiting_consumer)" onPress={() => void updateTicketStatus('waiting_consumer')} disabled={busy} />
+                  <View style={{ height: 8 }} />
+                  <SecondaryButton title="문의 종료(closed)" onPress={() => void updateTicketStatus('closed')} disabled={busy} />
+                </Card>
+              ) : <Card><Text style={{ color: COLORS.sub, fontSize: 13 }}>종료된 문의입니다.</Text></Card>}
+            </>
+          ) : tickets.length === 0 ? <EmptyView message="문의 내역이 없습니다. 새 문의 생성은 지원되지 않습니다." /> : tickets.map((item) => (
+            <Pressable key={item.id} onPress={() => void openTicket(item.id)}>
+              <Card>
+                <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: '700' }}>{item.subject}</Text>
+                <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 4 }}>상태: {item.status} · 소비자: {item.consumer_ref}</Text>
+                <Text style={{ color: COLORS.faint, fontSize: 11, marginTop: 4 }}>{formatDateTime(item.created_at)}</Text>
+              </Card>
+            </Pressable>
+          ))}
+          {busy && !ticket ? <LoadingView label="문의 내용을 불러오는 중입니다." /> : null}
+          <Text style={{ color: COLORS.faint, fontSize: 12, lineHeight: 18, marginTop: 8 }}>새 문의 생성 및 파일 첨부는 지원되지 않습니다.</Text>
+        </>
+      ) : null}
     </ScrollView>
   );
 }
