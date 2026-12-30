@@ -1,4 +1,16 @@
-import type { BusinessRedemptionConfirmInput, Coupon, CouponClaim, LedgerEntry, RedeemResult, Store, TokenPair } from '../types';
+import type {
+  BusinessRedemptionConfirmInput,
+  BusinessRedemptionConfirmResponse,
+  Coupon,
+  CouponClaim,
+  LedgerEntry,
+  LegacyBusinessCoupon,
+  LegacyBusinessCouponCreateResponse,
+  LegacyBusinessCouponPublishResponse,
+  RedeemResult,
+  Store,
+  TokenPair,
+} from '../types';
 
 /**
  * 사업자 API 서비스 계약.
@@ -15,6 +27,13 @@ export interface BusinessApi {
   listStores(): Promise<Store[]>;
   /** 특정 매장의 쿠폰 목록 */
   listCoupons(storePublicId: string): Promise<Coupon[]>;
+
+  /** QA 서버의 실제 legacy 계약: GET /api/coupons */
+  listLegacyCoupons(): Promise<LegacyBusinessCoupon[]>;
+  /** QA 서버의 실제 legacy 계약: POST /api/coupons { title } */
+  createLegacyCoupon(title: string): Promise<LegacyBusinessCouponCreateResponse>;
+  /** QA 서버의 실제 legacy 계약: POST /api/coupons/{numericId}/publish */
+  publishLegacyCoupon(id: number): Promise<LegacyBusinessCouponPublishResponse>;
 
   /**
    * 쿠폰 청구 내역 (4필드 DTO, 개인정보 미노출)
@@ -35,7 +54,7 @@ export interface BusinessApi {
   }): Promise<RedeemResult>;
 
   /** v1.1 사업자 확인: POST /api/v1/business/redemptions/{id}/confirm */
-  confirmRedemption?(input: BusinessRedemptionConfirmInput): Promise<unknown>;
+  confirmRedemption?(input: BusinessRedemptionConfirmInput): Promise<BusinessRedemptionConfirmResponse>;
 
   /** 예치금·알림 차감 내역 (읽기 전용) */
   listLedger(storePublicId: string): Promise<LedgerEntry[]>;

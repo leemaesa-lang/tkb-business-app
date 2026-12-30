@@ -4,11 +4,32 @@
  */
 export interface TokenPair { accessToken: string; refreshToken?: string; expiresInSeconds: number; tokenType?: string; }
 export interface BusinessLoginResponse { access_token: string; token_type: 'Bearer'; expires_in: number; }
+/** The QA list returns a status string, but does not define its full enum. */
+export type LegacyBusinessCouponStatus = string;
+export interface LegacyBusinessCoupon {
+  id: number;
+  merchant_ref: string;
+  title: string;
+  status: LegacyBusinessCouponStatus;
+  created_at: string;
+}
+export interface LegacyBusinessCouponCreateResponse { id: number; status: 'draft'; }
+export interface LegacyBusinessCouponPublishResponse { status: 'published'; }
 export interface BusinessRedemptionConfirmInput {
   redemptionId: string;
   idempotencyKey: string;
+  /** 소비자 redemption-intent 응답에서 받은 8자리 확인 코드입니다. */
+  verificationCode: string;
   /** 사업자 PIN은 4자리 숫자 문자열입니다. */
   storePin: string;
+}
+export interface BusinessRedemptionConfirmResponse {
+  redemption: {
+    id: string;
+    consumer_coupon_id: number;
+    status: 'redeemed';
+    redeemed_at: string;
+  };
 }
 export interface ApiErrorEnvelope { error: { code: string; message: string }; }
 export interface Store { storePublicId: string; name: string; industry?: string; phone?: string; status?: string; }

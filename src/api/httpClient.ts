@@ -92,7 +92,8 @@ export class HttpClient {
       const nestedError = root.error && typeof root.error === 'object'
         ? (root.error as Record<string, unknown>)
         : {};
-      const codeValue = nestedError.code ?? root.code;
+      const legacyError = typeof root.error === 'string' ? root.error : undefined;
+      const codeValue = nestedError.code ?? root.code ?? legacyError;
       const messageValue = nestedError.message ?? root.message;
       const serverCode = typeof codeValue === 'string' ? codeValue : undefined;
       const serverMsg = typeof messageValue === 'string' ? messageValue : undefined;

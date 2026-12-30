@@ -98,6 +98,18 @@ export class MockBusinessApi implements BusinessApi {
     ];
   }
 
+  async listLegacyCoupons(): Promise<never> {
+    throw new ApiError(501, 'UNKNOWN', 'QA 서버의 legacy 쿠폰 API는 HTTP 모드에서만 사용할 수 있습니다.');
+  }
+
+  async createLegacyCoupon(_title: string): Promise<never> {
+    throw new ApiError(501, 'UNKNOWN', 'QA 서버의 legacy 쿠폰 API는 HTTP 모드에서만 사용할 수 있습니다.');
+  }
+
+  async publishLegacyCoupon(_id: number): Promise<never> {
+    throw new ApiError(501, 'UNKNOWN', 'QA 서버의 legacy 쿠폰 API는 HTTP 모드에서만 사용할 수 있습니다.');
+  }
+
   async listClaims(_storePublicId: string, _couponPublicId: string) {
     await delay();
     return [...this.claims];

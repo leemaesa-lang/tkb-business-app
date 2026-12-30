@@ -101,7 +101,7 @@ describe('Business API contract v1.1', () => {
       const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe('https://biz.tkb.ai.kr/api/v1/business/auth/login');
       expect(init.method).toBe('POST');
-      expect(JSON.parse(String(init.body))).toEqual({ email: 'owner@example.com', password: 'password' });
+      expect(JSON.parse(String(init.body))).toEqual({ login_id: 'owner@example.com', password: 'password' });
       expect(pair).toEqual({ accessToken: 'access-1', tokenType: 'Bearer', expiresInSeconds: 900 });
       expect(await store.getAccessToken()).toBe('access-1');
       expect(await store.getRefreshToken()).toBeNull();
@@ -110,11 +110,54 @@ describe('Business API contract v1.1', () => {
     }
   });
 
-  it('사용 확인은 redemption id, 4자리 store_pin, Idempotency-Key를 보냄', async () => {
+  it('legacy 쿠폰 목록·초안 생성·게시를 QA 서버 경로와 DTO로 호출', async () => {
+    const store = new MemoryTokenStore();
+    await store.saveTokens('merchant-access');
+    const replies = [
+      { coupons: [{ id: 2, merchant_ref: 'merchant-1', title: '실제 DTO', status: 'draft', created_at: '2026-12-30 12:00:00' }] },
+      { id: 3, status: 'draft' },
+      { status: 'published' },
+    ];
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify(replies.shift()), { status: 200 }));
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
+      await expect(api.listLegacyCoupons()).resolves.toEqual([
+        { id: 2, merchant_ref: 'merchant-1', title: '실제 DTO', status: 'draft', created_at: '2026-12-30 12:00:00' },
+      ]);
+      await expect(api.createLegacyCoupon('  새 초안  ')).resolves.toEqual({ id: 3, status: 'draft' });
+      await expect(api.publishLegacyCoupon(3)).resolves.toEqual({ status: 'published' });
+
+      const calls = fetchFn.mock.calls as unknown as Array<[string, RequestInit]>;
+      expect(calls.map(([url]) => url)).toEqual([
+        'https://biz.tkb.ai.kr/api/coupons',
+        'https://biz.tkb.ai.kr/api/coupons',
+        'https://biz.tkb.ai.kr/api/coupons/3/publish',
+      ]);
+      expect(calls.map(([, init]) => init.method)).toEqual(['GET', 'POST', 'POST']);
+      expect(JSON.parse(String(calls[1][1].body))).toEqual({ title: '새 초안' });
+      expect(calls[2][1].body).toBeUndefined();
+      expect((calls[0][1].headers as Record<string, string>).Authorization).toBe('Bearer merchant-access');
+      expect((calls[1][1].headers as Record<string, string>).Authorization).toBe('Bearer merchant-access');
+      expect((calls[2][1].headers as Record<string, string>).Authorization).toBe('Bearer merchant-access');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('사용 확인은 redemption id, 확인 코드, 4자리 store_pin과 UUID Idempotency-Key를 보냄', async () => {
     const store = new MemoryTokenStore();
     await store.saveTokens('access-2');
     const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
-      new Response(JSON.stringify({ confirmed: true }), { status: 200 }),
+      new Response(JSON.stringify({
+        redemption: {
+          id: 'redeem/42',
+          consumer_coupon_id: 17,
+          status: 'redeemed',
+          redeemed_at: '2026-12-30T12:00:00+09:00',
+        },
+      }), { status: 200 }),
     );
     vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
     try {
@@ -122,16 +165,24 @@ describe('Business API contract v1.1', () => {
       const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
       await expect(api.confirmRedemption({
         redemptionId: 'redeem/42',
-        idempotencyKey: ' key-42 ',
+        idempotencyKey: ' 9d4ad882-ae88-4ff3-bca3-3d9d243f4d02 ',
+        verificationCode: 'ABCD2345',
         storePin: '1234',
-      })).resolves.toEqual({ confirmed: true });
+      })).resolves.toEqual({
+        redemption: {
+          id: 'redeem/42',
+          consumer_coupon_id: 17,
+          status: 'redeemed',
+          redeemed_at: '2026-12-30T12:00:00+09:00',
+        },
+      });
       const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
       const headers = init.headers as Record<string, string>;
       expect(url).toBe('https://biz.tkb.ai.kr/api/v1/business/redemptions/redeem%2F42/confirm');
       expect(init.method).toBe('POST');
       expect(headers.Authorization).toBe('Bearer access-2');
-      expect(headers['Idempotency-Key']).toBe('key-42');
-      expect(JSON.parse(String(init.body))).toEqual({ store_pin: '1234' });
+      expect(headers['Idempotency-Key']).toBe('9d4ad882-ae88-4ff3-bca3-3d9d243f4d02');
+      expect(JSON.parse(String(init.body))).toEqual({ verification_code: 'ABCD2345', store_pin: '1234' });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -143,9 +194,11 @@ describe('Business API contract v1.1', () => {
     try {
       const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
       const api = new HttpBusinessApi(new MemoryTokenStore(), 'https://biz.tkb.ai.kr');
-      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: 'k1', storePin: '12a4' })).rejects.toBeInstanceOf(TypeError);
-      await expect(api.confirmRedemption({ redemptionId: ' ', idempotencyKey: 'k1', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
-      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: ' ', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
+      const validKey = '9d4ad882-ae88-4ff3-bca3-3d9d243f4d02';
+      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: validKey, verificationCode: 'ABCD2345', storePin: '12a4' })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: validKey, verificationCode: 'BADCODE!', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.confirmRedemption({ redemptionId: ' ', idempotencyKey: validKey, verificationCode: 'ABCD2345', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: 'not-a-uuid', verificationCode: 'ABCD2345', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
       expect(fetchFn).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
@@ -167,7 +220,12 @@ describe('Business API contract v1.1', () => {
     try {
       const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
       const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
-      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: 'k1', storePin: '1234' }))
+      await expect(api.confirmRedemption({
+        redemptionId: 'r1',
+        idempotencyKey: '9d4ad882-ae88-4ff3-bca3-3d9d243f4d02',
+        verificationCode: 'ABCD2345',
+        storePin: '1234',
+      }))
         .rejects.toMatchObject({ status, code: appCode, serverCode, message: '서버 오류 설명' });
       expect(fetchFn).toHaveBeenCalledTimes(1);
     } finally {

@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { createBusinessApi, type BusinessApi } from '../api';
+import { ApiError, createBusinessApi, type BusinessApi } from '../api';
 import type { ExtendedApi } from '../api/extendedApi';
 import { createExtendedApi } from '../api/extendedIndex';
 import { tokenStore } from '../api/tokenStore';
@@ -47,9 +47,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       try {
         const token = IS_MOCK_MODE ? null : await tokenStore.getAccessToken();
         if (token || IS_MOCK_MODE) {
-          if (!cancelled) {
-            await loadStores().catch(() => undefined);
+          try {
+            await loadStores();
             if (!cancelled) setStatus('signedIn');
+          } catch {
+            if (!IS_MOCK_MODE) await tokenStore.clear().catch(() => undefined);
+            if (!cancelled) setStatus('signedOut');
           }
         } else if (!cancelled) {
           setStatus('signedOut');
@@ -66,7 +69,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string) => {
       await api.login(email.trim(), password);
-      await loadStores();
+      try {
+        await loadStores();
+      } catch (error) {
+        await api.logout().catch(() => undefined);
+        if (error instanceof ApiError && error.status === 501) {
+          throw new ApiError(501, 'UNKNOWN', '로그인은 확인됐지만 QA 서버에 매장 목록 API가 없어 앱 진입을 완료할 수 없습니다.');
+        }
+        throw error;
+      }
       setStatus('signedIn');
     },
     [api, loadStores],
