@@ -8,9 +8,7 @@ import type { BusinessRedemptionConfirmInput, Coupon, CouponClaim, LedgerEntry, 
 export interface BusinessApi {
   /** 사업자 로그인 → 토큰 발급 */
   login(email: string, password: string): Promise<TokenPair>;
-  /** Refresh 토큰으로 액세스 토큰 재발급 */
-  refresh(refreshToken: string): Promise<TokenPair>;
-  /** 로그아웃 (서버 세션 종료, 실패해도 클라이언트는 로컬 토큰을 지움) */
+  /** 서버 로그아웃 계약이 확정되기 전까지 로컬 토큰만 삭제 */
   logout(): Promise<void>;
 
   /** 내 매장 목록 */

@@ -87,6 +87,133 @@ describe('HttpClient', () => {
   });
 });
 
+describe('Business API contract v1.1', () => {
+  it('로그인은 지정된 경로와 응답 필드만 사용하고 액세스 토큰을 저장', async () => {
+    const store = new MemoryTokenStore();
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ access_token: 'access-1', token_type: 'Bearer', expires_in: 900 }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
+      const pair = await api.login('owner@example.com', 'password');
+      const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('https://biz.tkb.ai.kr/api/v1/business/auth/login');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(String(init.body))).toEqual({ email: 'owner@example.com', password: 'password' });
+      expect(pair).toEqual({ accessToken: 'access-1', tokenType: 'Bearer', expiresInSeconds: 900 });
+      expect(await store.getAccessToken()).toBe('access-1');
+      expect(await store.getRefreshToken()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('사용 확인은 redemption id, 4자리 store_pin, Idempotency-Key를 보냄', async () => {
+    const store = new MemoryTokenStore();
+    await store.saveTokens('access-2');
+    const fetchFn = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(JSON.stringify({ confirmed: true }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
+      await expect(api.confirmRedemption({
+        redemptionId: 'redeem/42',
+        idempotencyKey: ' key-42 ',
+        storePin: '1234',
+      })).resolves.toEqual({ confirmed: true });
+      const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+      const headers = init.headers as Record<string, string>;
+      expect(url).toBe('https://biz.tkb.ai.kr/api/v1/business/redemptions/redeem%2F42/confirm');
+      expect(init.method).toBe('POST');
+      expect(headers.Authorization).toBe('Bearer access-2');
+      expect(headers['Idempotency-Key']).toBe('key-42');
+      expect(JSON.parse(String(init.body))).toEqual({ store_pin: '1234' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('잘못된 확인 입력은 HTTP 요청 전에 거부', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(new MemoryTokenStore(), 'https://biz.tkb.ai.kr');
+      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: 'k1', storePin: '12a4' })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.confirmRedemption({ redemptionId: ' ', idempotencyKey: 'k1', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: ' ', storePin: '1234' })).rejects.toBeInstanceOf(TypeError);
+      expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    { status: 401, appCode: 'UNAUTHORIZED', serverCode: 'TOKEN_INVALID' },
+    { status: 403, appCode: 'FORBIDDEN', serverCode: 'STORE_FORBIDDEN' },
+    { status: 409, appCode: 'CONFLICT', serverCode: 'ALREADY_CONFIRMED' },
+  ])('$status 중첩 error 응답의 code/message를 보존', async ({ status, appCode, serverCode }) => {
+    const store = new MemoryTokenStore();
+    await store.saveTokens('access-3');
+    const fetchFn = vi.fn(async () => new Response(
+      JSON.stringify({ error: { code: serverCode, message: '서버 오류 설명' } }),
+      { status },
+    ));
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
+      await expect(api.confirmRedemption({ redemptionId: 'r1', idempotencyKey: 'k1', storePin: '1234' }))
+        .rejects.toMatchObject({ status, code: appCode, serverCode, message: '서버 오류 설명' });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('로그아웃은 미정의 서버 경로를 호출하지 않고 로컬 토큰만 삭제', async () => {
+    const store = new MemoryTokenStore();
+    await store.saveTokens('access-4');
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      await new HttpBusinessApi(store, 'https://biz.tkb.ai.kr').logout();
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(await store.getAccessToken()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('서버 계약이 미확정인 기능은 HTTP 요청을 보내지 않고 실패 처리', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(new MemoryTokenStore(), 'https://biz.tkb.ai.kr');
+      await expect(api.listStores()).rejects.toMatchObject({ status: 501 });
+      await expect(api.listCoupons('store-1')).rejects.toMatchObject({ status: 501 });
+      await expect(api.listClaims('store-1', 'coupon-1')).rejects.toMatchObject({ status: 501 });
+      await expect(api.redeemCoupon({
+        storePublicId: 'store-1',
+        couponPublicId: 'coupon-1',
+        claimPublicId: 'claim-1',
+        pin: '1234',
+        idempotencyKey: 'key-1',
+      })).rejects.toMatchObject({ status: 501 });
+      await expect(api.listLedger('store-1')).rejects.toMatchObject({ status: 501 });
+      expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('MockBusinessApi', () => {
   it('로그인 → 매장 → 쿠폰 → 청구 → 사용 처리 흐름', async () => {
     const api = new MockBusinessApi();

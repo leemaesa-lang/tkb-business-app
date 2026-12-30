@@ -2,15 +2,8 @@ import { API_BASE_URL } from '../config';
 import { HttpClient } from './httpClient';
 import type { BusinessApi } from './businessApi';
 import type { BusinessLoginResponse, BusinessRedemptionConfirmInput } from '../types';
-import {
-  parseClaims,
-  parseCoupons,
-  parseLedger,
-  parseBusinessLogin,
-  parseRedeemResult,
-  parseStores,
-  parseTokenPair,
-} from './parsers';
+import { ApiError } from './errors';
+import { parseBusinessLogin } from './parsers';
 import { tokenStore as defaultTokenStore, type TokenStore } from './tokenStore';
 import type { TokenPair } from '../types';
 
@@ -19,10 +12,10 @@ function enc(v: string): string {
 }
 
 /**
- * 실제 서버(biz.tkb.ai.kr) 연동 구현.
- * 경로는 docs/API_CONTRACT.md 의 계약을 따릅니다.
- * - 로그인/갱신은 인증 헤더 없이 호출하고, 이후 요청은 Bearer 토큰을 붙입니다.
- * - 401 발생 시 refresh 토큰으로 1회 갱신 후 재시도합니다 (HttpClient).
+ * 사업자 API 계약 v1.1 HTTP 클라이언트.
+ * 이 클라이언트의 단위 테스트는 서버 endpoint 등록이나 실연동을 증명하지 않습니다.
+ * - 계약에 지정된 로그인·redemption 확인 요청만 전송합니다.
+ * - refresh endpoint가 계약에 없어 401 후 자동 갱신은 시도하지 않습니다.
  */
 export class HttpBusinessApi implements BusinessApi {
   private readonly client: HttpClient;
@@ -34,10 +27,7 @@ export class HttpBusinessApi implements BusinessApi {
       baseUrl,
       tokenStore,
       onRefreshToken: async () => {
-        const rt = await this.tokens.getRefreshToken();
-        if (!rt) throw new Error('no refresh token');
-        const pair = await this.refresh(rt);
-        await this.tokens.saveTokens(pair.accessToken, pair.refreshToken);
+        throw new Error('Token refresh endpoint is not defined by API contract v1.1');
       },
     });
   }
@@ -53,60 +43,34 @@ export class HttpBusinessApi implements BusinessApi {
     return pair;
   }
 
-  async refresh(refreshToken: string): Promise<TokenPair> {
-    const raw = await this.client.request<unknown>('/api/v1/business/auth/refresh', {
-      method: 'POST',
-      skipAuth: true,
-      body: { refreshToken },
-    });
-    return parseTokenPair(raw);
+  async logout(): Promise<void> {
+    await this.tokens.clear();
   }
 
-  async logout(): Promise<void> {
-    try {
-      await this.client.request('/api/v1/business/auth/logout', { method: 'POST' });
-    } catch {
-      // 서버 로그아웃 실패는 무시 — 로컬 토큰 제거가 우선
-    } finally {
-      await this.tokens.clear();
-    }
+  private unconfirmedEndpoint(): never {
+    throw new ApiError(501, 'UNKNOWN', '서버 API 계약이 확인되지 않아 요청을 보내지 않았습니다.');
   }
 
   async listStores() {
-    const raw = await this.client.request<unknown>('/api/v1/business/stores');
-    return parseStores(raw);
+    return this.unconfirmedEndpoint();
   }
 
-  async listCoupons(storePublicId: string) {
-    const raw = await this.client.request<unknown>(
-      `/api/v1/business/stores/${enc(storePublicId)}/coupons`,
-    );
-    return parseCoupons(raw);
+  async listCoupons(_storePublicId: string) {
+    return this.unconfirmedEndpoint();
   }
 
-  async listClaims(storePublicId: string, couponPublicId: string) {
-    const raw = await this.client.request<unknown>(
-      `/api/v1/business/stores/${enc(storePublicId)}/coupons/${enc(couponPublicId)}/claims`,
-    );
-    return parseClaims(raw);
+  async listClaims(_storePublicId: string, _couponPublicId: string) {
+    return this.unconfirmedEndpoint();
   }
 
-  async redeemCoupon(input: {
+  async redeemCoupon(_input: {
     storePublicId: string;
     couponPublicId: string;
     claimPublicId: string;
     pin: string;
     idempotencyKey: string;
   }): Promise<import('../types').RedeemResult> {
-    const raw = await this.client.request<unknown>(
-      `/api/v1/business/stores/${enc(input.storePublicId)}/coupons/${enc(input.couponPublicId)}/claims/${enc(input.claimPublicId)}/redeem`,
-      {
-        method: 'POST',
-        body: { pin: input.pin },
-        idempotencyKey: input.idempotencyKey,
-      },
-    );
-    return parseRedeemResult(raw);
+    return this.unconfirmedEndpoint();
   }
 
   async confirmRedemption(input: BusinessRedemptionConfirmInput): Promise<unknown> {
@@ -124,10 +88,7 @@ export class HttpBusinessApi implements BusinessApi {
     );
   }
 
-  async listLedger(storePublicId: string) {
-    const raw = await this.client.request<unknown>(
-      `/api/v1/business/stores/${enc(storePublicId)}/ledger`,
-    );
-    return parseLedger(raw);
+  async listLedger(_storePublicId: string) {
+    return this.unconfirmedEndpoint();
   }
 }
