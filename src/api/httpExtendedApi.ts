@@ -19,7 +19,7 @@ import type { ExtendedApi } from './extendedApi';
 import { ApiError, defaultMessage } from './errors';
 import { tokenStore as defaultTokenStore, type TokenStore } from './tokenStore';
 
-/** QA 기준 브랜치에 없는 모든 확장 기능은 경로를 구성하지 않고 fail-closed 처리합니다. */
+/** Legacy screen model adapter. QA raw DTOs are exposed separately without guessed mapping. */
 export class HttpExtendedApi implements ExtendedApi {
   readonly applicantsLinked = false;
   private readonly tokens: TokenStore;
@@ -33,7 +33,7 @@ export class HttpExtendedApi implements ExtendedApi {
     if (!await this.tokens.getAccessToken()) {
       throw new ApiError(401, 'UNAUTHORIZED', defaultMessage('UNAUTHORIZED'));
     }
-    throw new ApiError(501, 'UNKNOWN', 'QA 서버에서 확장 기능의 경로와 DTO가 확인되지 않아 요청을 보내지 않았습니다.');
+    throw new ApiError(501, 'UNKNOWN', '기존 화면 DTO와 QA snake_case DTO를 임의 변환하지 않습니다. QA 계약용 raw client를 사용하세요.');
   }
 
   async listReservations(_storePublicId: string): Promise<Reservation[]> {
@@ -219,3 +219,5 @@ export class HttpExtendedApi implements ExtendedApi {
     return this.unavailable<Inquiry[]>();
   }
 }
+
+export { HttpMerchantExtensionsApi } from './httpMerchantExtensionsApi';

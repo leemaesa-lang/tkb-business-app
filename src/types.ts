@@ -120,3 +120,177 @@ export interface StoreIdentifiers {
   storePin: string | null;
   partnerCode: string | null;
 }
+
+/* ===== QA merchant extension API DTOs (11b1002) ===== */
+export type MerchantCampaignStatus = 'draft' | 'published' | 'ended' | 'deleted';
+export interface MerchantCampaignDto {
+  id: number;
+  title: string;
+  body: string;
+  linked_coupon_id: number | null;
+  status: MerchantCampaignStatus;
+  starts_at: string | null;
+  ends_at: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+export interface MerchantCampaignCreateInput {
+  title: string;
+  body: string;
+  linked_coupon_id?: number | null;
+  starts_at?: string | null;
+  ends_at?: string | null;
+}
+export type MerchantCampaignPatchInput = Partial<Omit<MerchantCampaignCreateInput, 'title' | 'body'>> &
+  Partial<Pick<MerchantCampaignCreateInput, 'title' | 'body'>> & { expected_version: number };
+export interface MerchantCampaignDeleteResult { id: number; status: 'deleted'; version: number; }
+export interface MerchantCampaignAdSpendResult {
+  campaign_id: number;
+  amount: number;
+  wallet: { balance: number };
+}
+
+export interface MerchantStoreDto {
+  merchant_ref: string;
+  store_name: string;
+  address: string;
+  phone: string;
+  latitude: number | null;
+  longitude: number | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface MerchantStoreUpdateInput {
+  store_name: string;
+  address: string;
+  phone: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface MerchantConversationDto {
+  id: number;
+  consumer_ref: string;
+  merchant_ref: string;
+  status: 'open' | 'closed';
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface MerchantChatMessageDto {
+  id: number;
+  conversation_id: number;
+  sender_role: 'consumer' | 'merchant';
+  sender_ref: string;
+  body: string;
+  created_at: string;
+}
+export interface MerchantConversationReadStateResult {
+  conversation_id: number;
+  last_read_message_id: number;
+}
+
+export type MerchantReservationStatus = 'pending' | 'approved' | 'rejected' | 'visited' | 'no_show' | 'cancelled';
+export interface MerchantReservationDto {
+  id: number;
+  consumer_ref: string;
+  merchant_ref: string;
+  appointment_at: string;
+  party_size: number;
+  note: string | null;
+  status: MerchantReservationStatus;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+export interface MerchantOpportunityDto {
+  id: number;
+  merchant_ref: string;
+  kind: 'trial' | 'job';
+  title: string;
+  description: string;
+  status: 'published' | 'closed';
+  deadline_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface MerchantOpportunityCreateInput {
+  kind: 'trial' | 'job';
+  title: string;
+  description: string;
+  deadline_at?: string | null;
+}
+export type MerchantApplicationStatus = 'submitted' | 'selected' | 'rejected' | 'cancelled' | 'archived';
+export interface MerchantApplicationDto {
+  id: number;
+  opportunity_id: number;
+  merchant_ref: string;
+  consumer_ref: string;
+  answer: string;
+  status: MerchantApplicationStatus;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+}
+
+export interface MerchantNotificationDto {
+  id: number;
+  owner_role: 'merchant';
+  owner_ref: string;
+  title: string;
+  body: string;
+  related_type: string | null;
+  related_id: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+export interface MerchantNotificationUnreadCountDto { unread_count: number; }
+export interface MerchantNotificationReadResult { id: number; read: true; }
+export interface MerchantNotificationReadAllResult { updated: number; }
+
+export interface MerchantWalletDto {
+  owner_role: 'merchant';
+  owner_ref: string;
+  currency: string;
+  balance: number;
+  updated_at: string | null;
+}
+export interface MerchantWalletLedgerDto {
+  id: number;
+  owner_role: 'merchant';
+  owner_ref: string;
+  amount: number;
+  currency: string;
+  entry_type: 'internal_credit' | 'campaign_ad_spend';
+  reference_id: string;
+  idempotency_key: string;
+  created_at: string;
+}
+export interface MerchantMemberDto {
+  auth_id: number;
+  login_id: string;
+  merchant_ref: string;
+  is_active: number;
+  role: 'owner' | 'admin' | 'staff' | null;
+}
+export interface MerchantStorePinChangeResult { updated: boolean; }
+
+export type MerchantSupportTicketStatus = 'open' | 'waiting_consumer' | 'waiting_merchant' | 'closed';
+export interface MerchantSupportTicketDto {
+  id: number;
+  consumer_ref: string;
+  merchant_ref: string;
+  subject: string;
+  status: MerchantSupportTicketStatus;
+  created_at: string;
+  updated_at: string;
+}
+export interface MerchantSupportMessageDto {
+  id: number;
+  ticket_id: number;
+  sender_role: 'consumer' | 'merchant';
+  sender_ref: string;
+  body: string;
+  created_at: string;
+}
