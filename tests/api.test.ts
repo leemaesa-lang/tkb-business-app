@@ -1,0 +1,226 @@
+import { describe, expect, it, vi } from 'vitest';
+import { HttpClient } from '../src/api/httpClient';
+import { MemoryTokenStore } from '../src/api/tokenStore';
+import { ApiError, codeFromStatus } from '../src/api/errors';
+import { parseClaim, parseClaims } from '../src/api/parsers';
+import { MockBusinessApi } from '../src/api/mockBusinessApi';
+import { MockExtendedApi } from '../src/api/mockExtendedApi';
+
+describe('errors', () => {
+  it('HTTP 상태 → 앱 코드 매핑', () => {
+    expect(codeFromStatus(401)).toBe('UNAUTHORIZED');
+    expect(codeFromStatus(403)).toBe('FORBIDDEN');
+    expect(codeFromStatus(404)).toBe('NOT_FOUND');
+    expect(codeFromStatus(409)).toBe('CONFLICT');
+    expect(codeFromStatus(503)).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('parsers', () => {
+  it('청구 DTO는 4필드만 유지 (개인정보 미노출)', () => {
+    const parsed = parseClaim({
+      claimPublicId: 'c1',
+      status: 'CLAIMED',
+      claimedAt: '2026-12-28T10:00:00+09:00',
+      redeemedAt: null,
+      userName: '김민지',
+      userPhone: '010-1234-5678',
+    });
+    expect(Object.keys(parsed).sort()).toEqual(['claimPublicId', 'claimedAt', 'redeemedAt', 'status']);
+    expect(parseClaims([{ claimPublicId: 'c1', status: 'CLAIMED', claimedAt: 'x', redeemedAt: null }])).toHaveLength(1);
+  });
+});
+
+describe('HttpClient', () => {
+  it('401 시 토큰 갱신 후 1회 재시도', async () => {
+    const store = new MemoryTokenStore();
+    await store.saveTokens('old-access', 'old-refresh');
+    let calls = 0;
+    const fetchFn = vi.fn(async () => {
+      calls++;
+      if (calls === 1) return new Response(JSON.stringify({ message: 'expired' }), { status: 401 });
+      return new Response(JSON.stringify([{ storePublicId: 's1', name: '매장' }]), { status: 200 });
+    });
+    const client = new HttpClient({
+      baseUrl: 'https://biz.tkb.ai.kr',
+      tokenStore: store,
+      onRefreshToken: async () => {
+        await store.saveTokens('new-access', 'new-refresh');
+      },
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    const res = await client.request<unknown>('/api/v1/business/stores');
+    expect(calls).toBe(2);
+    expect(Array.isArray(res)).toBe(true);
+  });
+
+  it('503은 SERVICE_UNAVAILABLE 로 변환', async () => {
+    const store = new MemoryTokenStore();
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 503 }));
+    const client = new HttpClient({
+      baseUrl: 'https://biz.tkb.ai.kr',
+      tokenStore: store,
+      onRefreshToken: async () => undefined,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    await expect(client.request('/api/v1/business/stores')).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
+  it('Idempotency-Key 헤더를 전달', async () => {
+    const store = new MemoryTokenStore();
+    let seenKey: string | null = null;
+    const fetchFn = vi.fn(async (_url: string, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      seenKey = headers['Idempotency-Key'] ?? null;
+      return new Response(JSON.stringify({ claimPublicId: 'c1', couponPublicId: 'cp1', status: 'REDEEMED', redeemedAt: '2026-12-29T00:00:00+09:00' }), { status: 200 });
+    });
+    const client = new HttpClient({
+      baseUrl: 'https://biz.tkb.ai.kr',
+      tokenStore: store,
+      onRefreshToken: async () => undefined,
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    await client.request('/redeem', { method: 'POST', body: { pin: '1234' }, idempotencyKey: 'key-1' });
+    expect(seenKey).toBe('key-1');
+  });
+});
+
+describe('MockBusinessApi', () => {
+  it('로그인 → 매장 → 쿠폰 → 청구 → 사용 처리 흐름', async () => {
+    const api = new MockBusinessApi();
+    const pair = await api.login('owner@tkb.example', '1234');
+    expect(pair.accessToken).toBeTruthy();
+
+    const stores = await api.listStores();
+    expect(stores.length).toBeGreaterThan(0);
+
+    const coupons = await api.listCoupons(stores[0].storePublicId);
+    expect(coupons.length).toBeGreaterThan(0);
+
+    const claims = await api.listClaims(stores[0].storePublicId, coupons[0].couponPublicId);
+    expect(Object.keys(claims[0]).sort()).toEqual(['claimPublicId', 'claimedAt', 'redeemedAt', 'status']);
+
+    const target = claims.find((c) => c.status !== 'REDEEMED');
+    expect(target).toBeTruthy();
+    const res = await api.redeemCoupon({
+      storePublicId: stores[0].storePublicId,
+      couponPublicId: coupons[0].couponPublicId,
+      claimPublicId: target!.claimPublicId,
+      pin: '1234',
+      idempotencyKey: 'test-key-1',
+    });
+    expect(res.status).toBe('REDEEMED');
+  });
+
+  it('잘못된 PIN은 거부, 중복 키는 같은 결과, 새 키 중복 사용은 409', async () => {
+    const api = new MockBusinessApi();
+    await expect(
+      api.redeemCoupon({ storePublicId: 's', couponPublicId: 'c', claimPublicId: 'claim-1001', pin: '0000', idempotencyKey: 'k-bad' }),
+    ).rejects.toBeInstanceOf(ApiError);
+
+    const first = await api.redeemCoupon({ storePublicId: 's', couponPublicId: 'c', claimPublicId: 'claim-1001', pin: '1234', idempotencyKey: 'k-1' });
+    const again = await api.redeemCoupon({ storePublicId: 's', couponPublicId: 'c', claimPublicId: 'claim-1001', pin: '1234', idempotencyKey: 'k-1' });
+    expect(again.redeemedAt).toBe(first.redeemedAt);
+
+    await expect(
+      api.redeemCoupon({ storePublicId: 's', couponPublicId: 'c', claimPublicId: 'claim-1001', pin: '1234', idempotencyKey: 'k-2' }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+describe('MockExtendedApi', () => {
+  it('체험단·알바 지원자는 캠페인별로 조회됩니다', async () => {
+    const api = new MockExtendedApi();
+    expect(api.applicantsLinked).toBe(true);
+    const exp = await api.listApplicants('store-001', 'EXPERIENCE');
+    const job = await api.listApplicants('store-001', 'JOB');
+    expect(exp.every((a) => a.kind === 'EXPERIENCE')).toBe(true);
+    expect(exp.length).toBeGreaterThan(0);
+    expect(job.every((a) => a.kind === 'JOB')).toBe(true);
+    expect(job.length).toBeGreaterThan(0);
+  });
+
+  it('충전은 같은 Idempotency-Key로 중복되지 않음', async () => {
+    const api = new MockExtendedApi();
+    const before = await api.getWalletSummary('store-001');
+    const after1 = await api.chargeWallet('store-001', 50000, 'charge-1');
+    const after2 = await api.chargeWallet('store-001', 50000, 'charge-1');
+    expect(after1.available).toBe(before.available + 50000);
+    expect(after2.available).toBe(before.available + 50000);
+  });
+
+  it('지갑·충전·중복 방지는 매장별로 분리됩니다', async () => {
+    const api = new MockExtendedApi();
+    const first = await api.getWalletSummary('store-001');
+    const second = await api.getWalletSummary('store-002');
+    expect(first.eventBalance).toBe(20000);
+    expect(second.eventBalance).toBe(5000);
+    expect(second.available).not.toBe(first.available);
+    const chargedFirst = await api.chargeWallet('store-001', 50000, 'charge-shared');
+    const chargedSecond = await api.chargeWallet('store-002', 50000, 'charge-shared');
+    expect(chargedFirst.available).toBe(first.available + 50000);
+    expect(chargedSecond.available).toBe(second.available + 50000);
+    expect((await api.getWalletSummary('store-001')).available).toBe(first.available + 50000);
+  });
+
+  it('보관함 복사는 초안 생성', async () => {
+    const api = new MockExtendedApi();
+    const copy = await api.copyCampaignToDraft('cmp-1');
+    expect(copy.status).toBe('DRAFT');
+    expect(copy.issued).toBe(0);
+    expect(copy.remaining).toBe(copy.goal);
+  });
+
+  it('PIN 변경은 현재 PIN이 맞아야 함', async () => {
+    const api = new MockExtendedApi();
+    await expect(api.changeCouponPin('store-001', 'wrong', '5678')).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(api.changeCouponPin('store-001', '1234', '5678')).resolves.toBeUndefined();
+  });
+
+  it('쿠폰 만들기→목록·사용 처리→지갑 내역이 함께 갱신됩니다', async () => {
+    const api = new MockExtendedApi();
+    const created = await api.createCampaign({
+      storePublicId: 'store-001',
+      kind: 'DISCOUNT',
+      title: '연결 확인 쿠폰',
+      goal: 10,
+      regions: ['전국'],
+      idempotencyKey: 'create-key-1',
+    });
+    const list = await api.listCampaigns('store-001');
+    expect(list.some((c) => c.id === created.id)).toBe(true);
+    await expect(
+      api.createCampaign({ storePublicId: 'store-001', kind: 'DISCOUNT', title: '중복', goal: 10, regions: ['전국'], idempotencyKey: 'create-key-1' }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    const beforeAds = await api.listAdSpend('store-001', '2026-12');
+    const used = await api.recordCouponUse(created.id);
+    expect(used.used).toBe(1);
+    expect(used.remaining).toBe(9);
+    const monthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+    const afterAds = await api.listAdSpend('store-001', monthKey);
+    expect(afterAds.length).toBeGreaterThanOrEqual(1);
+    const afterWallet = await api.getWalletSummary('store-001');
+    expect(afterWallet.eventBalance).toBe(19000);
+    expect(afterWallet.available).toBe(125000);
+    expect(afterWallet.monthAdSpend).toBe(49200);
+    const otherStoreWallet = await api.getWalletSummary('store-002');
+    expect(otherStoreWallet.eventBalance).toBe(5000);
+    expect(otherStoreWallet.monthAdSpend).toBe(12000);
+    void beforeAds;
+  });
+
+  it('체험단 쿠폰과 알바 공고는 지원자 화면에 연결됩니다', async () => {
+    const api = new MockExtendedApi();
+    const exp = await api.createCampaign({ storePublicId: 'store-001', kind: 'EXPERIENCE', title: '새 체험단', goal: 5, regions: ['전국'] });
+    const job = await api.createCampaign({ storePublicId: 'store-001', kind: 'JOB', title: '새 알바', goal: 2, regions: ['전국'], hourlyWage: 11000 });
+    const expApps = await api.listApplicants('store-001', 'EXPERIENCE');
+    const jobApps = await api.listApplicants('store-001', 'JOB');
+    expect(expApps.some((a) => a.campaignId === exp.id)).toBe(false);
+    expect(jobApps.some((a) => a.campaignId === job.id)).toBe(false);
+    const campaigns = await api.listCampaigns('store-001');
+    expect(campaigns.some((c) => c.id === exp.id && c.kind === 'EXPERIENCE')).toBe(true);
+    expect(campaigns.some((c) => c.id === job.id && c.kind === 'JOB')).toBe(true);
+  });
+});

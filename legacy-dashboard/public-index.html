@@ -1,0 +1,2084 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>연동 관리 대시보드</title>
+<meta name="description" content="검토 자료 기준일 2026년 12월 24일 기준의 연동 관리 대시보드 화면입니다." />
+<style>
+  :root{
+    --green-950:#0b2e1a;
+    --green-900:#14532d;
+    --green-800:#166534;
+    --green-700:#15803d;
+    --green-100:#dcfce7;
+    --green-50:#f0fdf4;
+    --amber-100:#fef3c7;
+    --amber-800:#92400e;
+    --red-50:#fef2f2;
+    --red-700:#b91c1c;
+    --gray-950:#111827;
+    --gray-700:#374151;
+    --gray-500:#6b7280;
+    --gray-300:#d1d5db;
+    --gray-200:#e5e7eb;
+    --gray-100:#f3f4f6;
+    --white:#ffffff;
+    --radius:16px;
+    --shadow:0 10px 30px rgba(17,24,39,.08);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    font-size:15px;line-height:1.7;
+    color:var(--gray-950);
+    background:#eef3ee;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit;text-decoration:none}
+  button,input,select,textarea{font:inherit}
+  button{cursor:pointer}
+  .hidden{display:none !important}
+
+  /* Login */
+  .login-shell{
+    min-height:100vh;
+    display:grid;
+    place-items:center;
+    padding:24px;
+    background:
+      radial-gradient(900px 500px at 15% 10%, rgba(34,197,94,.18), transparent 60%),
+      radial-gradient(800px 500px at 85% 90%, rgba(20,83,45,.14), transparent 60%),
+      linear-gradient(180deg,#f0fdf4 0%, #f8fafc 100%);
+  }
+  .login-wrap{width:min(1040px,100%);display:grid;grid-template-columns:1.05fr .95fr;gap:28px;align-items:center}
+  .login-intro h1{font-size:clamp(28px,4vw,44px);line-height:1.15;margin:14px 0 14px;letter-spacing:-.03em}
+  .login-intro p{color:var(--gray-700);line-height:1.7;margin:0 0 18px;max-width:560px}
+  .brand-lockup{display:flex;align-items:center;gap:12px}
+  .brand-mark{
+    width:44px;height:44px;border-radius:999px;background:var(--green-900);color:#fff;
+    display:grid;place-items:center;font-weight:900;letter-spacing:-.02em;flex:0 0 auto;
+    box-shadow:0 10px 20px rgba(20,83,45,.25)
+  }
+  .brand-mark svg{width:24px;height:24px}
+  .brand-name{font-weight:900;font-size:18px;letter-spacing:-.02em}
+  .brand-sub{font-size:13px;color:var(--gray-500);margin-top:2px}
+  .intro-points{display:grid;gap:10px;margin-top:22px}
+  .intro-point{
+    display:flex;gap:12px;align-items:flex-start;background:rgba(255,255,255,.75);
+    border:1px solid var(--gray-200);border-radius:14px;padding:14px 16px;backdrop-filter:blur(6px)
+  }
+  .intro-point strong{display:block;margin-bottom:2px}
+  .intro-point span{color:var(--gray-500);font-size:14px;line-height:1.6}
+  .dot{width:10px;height:10px;border-radius:999px;background:var(--green-700);margin-top:6px;flex:0 0 auto}
+  .login-card{
+    background:var(--white);border:1px solid var(--gray-200);border-radius:24px;
+    box-shadow:var(--shadow);padding:28px;
+  }
+  .login-card h2{margin:0 0 8px;font-size:24px;letter-spacing:-.02em}
+  .login-card .lead{color:var(--gray-500);line-height:1.65;margin:0 0 18px;font-size:14px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:14px;font-weight:800;line-height:1.5;margin-bottom:6px}
+  .field input,.field select,.field textarea{
+    width:100%;border:1px solid var(--gray-300);border-radius:12px;padding:12px 14px;background:#fff;outline:none;font-size:15px;line-height:1.5
+  }
+  .field input:focus,.field select:focus,.field textarea:focus{border-color:var(--green-700);box-shadow:0 0 0 4px rgba(21,128,61,.12)}
+  .field .hint{font-size:12px;color:var(--gray-500);margin-top:6px;line-height:1.5}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border-radius:12px;padding:12px 18px;font-size:15px;line-height:1.4;font-weight:800;border:1px solid transparent;transition:.15s ease;white-space:nowrap
+  }
+  .btn-primary{background:var(--green-900);color:#fff}
+  .btn-primary:hover{background:var(--green-800)}
+  .btn-secondary{background:#fff;border-color:var(--gray-300);color:var(--gray-950)}
+  .btn-secondary:hover{border-color:var(--gray-500)}
+  .btn-danger{background:#fff;border-color:#fecaca;color:var(--red-700)}
+  .btn:disabled,.btn[disabled]{
+    background:var(--gray-100) !important;color:#9ca3af !important;border-color:var(--gray-200) !important;
+    cursor:not-allowed;box-shadow:none !important
+  }
+  .btn-block{width:100%}
+  .notice{
+    border-radius:14px;padding:15px 18px;line-height:1.75;font-size:15px
+  }
+  .notice-green{background:var(--green-50);border:1px solid var(--green-100);color:#14532d}
+  .notice-amber{background:var(--amber-100);border:1px solid #fde68a;color:var(--amber-800)}
+  .notice-red{background:var(--red-50);border:1px solid #fecaca;color:var(--red-700)}
+  .notice-gray{background:var(--gray-100);border:1px solid var(--gray-200);color:var(--gray-700)}
+  .login-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:7px 12px;
+    font-size:13px;font-weight:800;line-height:1.3;white-space:nowrap
+  }
+  .badge-date{background:var(--green-100);color:var(--green-900)}
+  .badge-notlive{background:var(--amber-100);color:var(--amber-800)}
+  .badge-ready{background:#eef2f0;color:#475569;border:1px solid #d9e2dc}
+  .badge-live{background:var(--green-900);color:#fff}
+  .badge-draft{background:#dbeafe;color:#1e40af}
+  .badge-warn{background:#fef3c7;color:#92400e}
+  .login-links{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+  .login-links button{background:none;border:0;color:var(--green-900);font-weight:800;padding:4px 0}
+
+  /* App shell */
+  .app-shell{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+  .sidebar{
+    background:linear-gradient(180deg,var(--green-950) 0%, var(--green-900) 100%);
+    color:#fff;padding:22px 18px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;z-index:40
+  }
+  .sidebar .brand-lockup{color:#fff}
+  .sidebar .brand-mark{background:#fff;color:var(--green-900);box-shadow:none}
+  .sidebar .brand-sub{color:#bbf7d0}
+  .nav{display:grid;gap:6px;margin-top:4px}
+  .nav button{
+    width:100%;text-align:left;border:0;border-radius:12px;padding:12px 14px;
+    background:transparent;color:#dcfce7;font-size:15px;font-weight:700;line-height:1.4;white-space:nowrap;
+    display:flex;align-items:center;justify-content:space-between;gap:10px
+  }
+  .nav button:hover{background:rgba(255,255,255,.08);color:#fff}
+  .nav button.active{background:#fff;color:var(--green-950)}
+  .nav .num{
+    font-size:12px;line-height:1.3;border-radius:999px;padding:4px 8px;background:rgba(255,255,255,.14);color:#bbf7d0;font-weight:800;white-space:nowrap
+  }
+  .nav button.active .num{background:var(--green-100);color:var(--green-900)}
+  .sidebar-card{
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:16px
+  }
+  .sidebar-card .label{font-size:13px;color:#bbf7d0;font-weight:800;margin-bottom:6px}
+  .sidebar-card .date{font-size:18px;font-weight:900;line-height:1.3}
+  .sidebar-card p{margin:8px 0 0;color:#dcfce7;font-size:13px;line-height:1.7}
+  .sidebar-spacer{flex:1}
+  .logout-btn{
+    width:100%;border-radius:12px;padding:12px 14px;border:1px solid rgba(255,255,255,.25);
+    background:transparent;color:#fff;font-weight:800
+  }
+  .logout-btn:hover{background:rgba(255,255,255,.1)}
+
+  .main{min-width:0;display:flex;flex-direction:column}
+  .topbar{
+    position:sticky;top:0;z-index:30;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--gray-200);padding:0 38px;height:72px;min-height:72px;
+    display:flex;align-items:center;justify-content:space-between;gap:16px
+  }
+  .breadcrumb{display:flex;align-items:center;gap:8px;color:var(--gray-500);font-size:15px;line-height:1.4;min-width:0;white-space:nowrap}
+  .breadcrumb strong{color:var(--gray-950)}
+  .topbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .help-btn{
+    width:auto;padding:0 16px;height:40px;border-radius:999px;border:1px solid var(--gray-300);background:#fff;
+    font-size:15px;line-height:1.4;font-weight:800;color:var(--green-900);display:grid;place-items:center;white-space:nowrap
+  }
+  .menu-btn{display:none}
+  .content{padding:28px 38px 36px;max-width:none;width:100%;margin:0}
+  .page-head{margin-bottom:22px}
+  .page-head h1{margin:0 0 8px;font-size:30px;font-weight:800;line-height:1.3;letter-spacing:-.03em}
+  .page-head p{margin:0;color:var(--gray-500);font-size:15px;line-height:1.75;max-width:860px}
+  .grid{display:grid;gap:16px}
+  .grid-4{grid-template-columns:repeat(4,1fr)}
+  .grid-3{grid-template-columns:repeat(3,1fr)}
+  .grid-2{grid-template-columns:repeat(2,1fr)}
+  .card{
+    background:#fff;border:1px solid var(--gray-200);border-radius:var(--radius);padding:22px;box-shadow:0 4px 18px rgba(17,24,39,.04);min-width:0
+  }
+  .card h3{margin:0 0 8px;font-size:18px;font-weight:800;line-height:1.45;letter-spacing:-.02em}
+  .card p{margin:0;color:var(--gray-500);line-height:1.75;font-size:15px;overflow-wrap:break-word}
+  .stat-value{font-size:28px;font-weight:900;line-height:1.3;letter-spacing:-.03em;margin:8px 0 4px;white-space:nowrap}
+  .stat-label{font-size:13px;line-height:1.5;color:var(--gray-500);font-weight:800}
+  .empty{
+    border:1.5px dashed var(--gray-300);background:#fbfdff;border-radius:16px;padding:28px;text-align:center;color:var(--gray-500)
+  }
+  .empty strong{display:block;color:var(--gray-950);font-size:17px;font-weight:800;margin-bottom:6px}
+  .empty p{margin:0 auto;max-width:600px;line-height:1.75;font-size:15px}
+  .toolbar{display:flex;flex-wrap:nowrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .toolbar .search-input{flex:1 1 auto;min-width:0}
+  .toolbar .select-input{flex:0 0 auto}
+  .toolbar .btn,.toolbar label.btn{flex:0 0 auto;white-space:nowrap}
+  .toolbar-left,.toolbar-right{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .search-input{
+    border:1px solid var(--gray-300);border-radius:12px;padding:12px 14px;background:#fff;font-size:15px;line-height:1.5
+  }
+  .select-input{border:1px solid var(--gray-300);border-radius:12px;padding:12px 12px;background:#fff;font-size:15px;line-height:1.5}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  .tab{
+    border:1px solid var(--gray-300);background:#fff;border-radius:999px;padding:11px 18px;font-size:15px;line-height:1.4;font-weight:800;color:var(--gray-700);white-space:nowrap
+  }
+  .tab.active{background:var(--green-900);border-color:var(--green-900);color:#fff}
+  table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;border-radius:14px;border:1px solid var(--gray-200);background:#fff}
+  th,td{padding:14px 16px;text-align:left;font-size:15px;line-height:1.65;vertical-align:top}
+  th{background:var(--gray-100);font-size:13px;letter-spacing:.02em;color:var(--gray-700)}
+  tr + tr td{border-top:1px solid var(--gray-200)}
+  .table-wrap{overflow-x:auto}
+  .roadmap-wrap{display:grid;gap:12px}
+  .row-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .small-btn{padding:9px 14px;border-radius:10px;font-size:14px;line-height:1.4}
+  .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .form-grid .full{grid-column:1 / -1}
+  .preview-box{
+    border:1px solid var(--green-100);background:var(--green-50);border-radius:16px;padding:18px
+  }
+  .preview-box h4{margin:0 0 8px;font-size:18px;font-weight:800;line-height:1.45}
+  .preview-box p{margin:0 0 8px;color:var(--gray-700);line-height:1.75;font-size:15px}
+  .preview-box p:last-child{margin-bottom:0}
+  .kv{display:grid;gap:8px;margin-top:12px}
+  .kv div{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--gray-200);padding-top:9px;font-size:15px;line-height:1.6}
+  .kv dt{color:var(--gray-500);font-weight:800}
+  .kv dd{margin:0;font-weight:700;text-align:right}
+  .help-pop{
+    position:fixed;inset:auto 20px 20px auto;width:min(420px,calc(100vw - 32px));z-index:80;
+    background:#fff;border:1px solid var(--gray-200);border-radius:18px;box-shadow:0 24px 60px rgba(17,24,39,.18);padding:20px
+  }
+  .help-pop h3{margin:0 0 10px;font-size:18px;font-weight:800;line-height:1.45}
+  .help-pop p,.help-pop li{color:var(--gray-700);line-height:1.75;font-size:15px}
+  .help-pop ul{margin:8px 0 0;padding-left:18px}
+  .overlay{display:none}
+  .section-note{display:flex;gap:8px;align-items:flex-start}
+  .section-note .badge{margin-top:1px}
+  .footer-note{margin-top:22px;color:var(--gray-500);font-size:13px;line-height:1.75}
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(17,24,39,.45);display:grid;place-items:center;padding:20px;z-index:90
+  }
+  .modal{width:min(720px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:20px;padding:24px}
+  .modal h2{margin:0 0 6px;font-size:22px;font-weight:800;line-height:1.4}
+  .modal .sub{color:var(--gray-500);line-height:1.75;margin:0 0 18px;font-size:15px}
+  .modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+  .toast{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:100;background:var(--gray-950);color:#fff;
+    border-radius:999px;padding:12px 18px;font-weight:800;box-shadow:0 18px 40px rgba(0,0,0,.25);max-width:calc(100vw - 32px);text-align:center
+  }
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  @media (max-width: 1024px){
+    .grid-4{grid-template-columns:repeat(2,1fr)}
+    .grid-3{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width: 860px){
+    .login-wrap{grid-template-columns:1fr}
+    .app-shell{grid-template-columns:1fr}
+    .sidebar{
+      position:fixed;left:0;top:0;bottom:0;width:min(280px,86vw);transform:translateX(-105%);transition:transform .2s ease;height:100dvh
+    }
+    .sidebar.open{transform:translateX(0)}
+    .overlay{
+      display:block;position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:35;opacity:0;pointer-events:none;transition:.2s
+    }
+    .overlay.show{opacity:1;pointer-events:auto}
+    .menu-btn{
+      display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:42px;padding:0 14px;border-radius:12px;
+      border:1px solid var(--gray-300);background:#fff;font-weight:900
+    }
+    .topbar{padding:0 20px;height:72px;min-height:72px}
+    .content{padding:22px 20px 28px}
+    .toolbar{flex-wrap:wrap}
+    .grid-2,.grid-3,.grid-4,.form-grid{grid-template-columns:1fr}
+    .page-head h1{font-size:28px}
+    .breadcrumb .crumb-parent{display:none}
+  }
+  @media (max-width: 520px){
+    .grid-4{grid-template-columns:1fr}
+    .topbar-actions .badge-notlive{display:none}
+    .toolbar{align-items:stretch}
+    .toolbar-left,.toolbar-right{width:100%}
+    .toolbar .btn,.search-input,.select-input{width:100%}
+  }
+</style>
+</head>
+<body>
+  <!-- App -->
+  <div id="appView" class="app-shell">
+    <div id="drawerOverlay" class="overlay" aria-hidden="true"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="주요 메뉴">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">연동 관리</div>
+          <div class="brand-sub">대시보드</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="sideNav" aria-label="대시보드 메뉴"></nav>
+
+      <div class="sidebar-card">
+        <div class="label">검토 자료 기준일</div>
+        <div class="date">2026년 12월 24일</div>
+        <p>운영 실시간 자료가 아닙니다. 실제 자료 변경, 배포, 재시작은 하지 않습니다.</p>
+      </div>
+
+      <div class="notice notice-red" style="font-size:13px">
+        비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</div>
+
+      <div class="sidebar-spacer"></div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0">
+          <button id="mobileMenuBtn" class="menu-btn" type="button" aria-label="메뉴 열기">메뉴</button>
+          <nav class="breadcrumb" aria-label="현재 위치">
+            <strong id="crumbCurrent">한눈에 보기</strong>
+          </nav>
+        </div>
+        <div class="topbar-actions">
+          <span class="badge badge-date">기준일 2026년 12월 24일</span>
+          <span class="badge badge-warn">운영 실시간 자료 아님</span>
+          <button id="helpBtn" class="help-btn" type="button" aria-label="도움말">도움말</button>
+        </div>
+      </header>
+
+      <main class="content" id="content">
+        <!-- Overview -->
+        <section data-page="overview">
+          <div class="page-head">
+            <h1>한눈에 보기</h1>
+            <p>검토 자료 기준일 2026년 12월 24일 기준의 운영 준비 현황입니다. 운영 실시간 자료가 아니며, 실제 운영 자료를 바꾸지 않습니다.</p>
+          </div>
+          <div class="grid grid-4" style="margin-bottom:16px">
+            <div class="card"><div class="stat-label">진행 로드맵 단계</div><div class="stat-value" id="statRoadmapTotal">0</div><p>진행 로드맵에 표시되는 단계 수입니다.</p></div>
+            <div class="card"><div class="stat-label">진행 중 단계</div><div class="stat-value" id="statRoadmapProgress">0</div><p>지금 진행 중인 단계 수입니다.</p></div>
+            <div class="card"><div class="stat-label">대기 단계</div><div class="stat-value" id="statRoadmapWaiting">0</div><p>아직 시작하지 않은 단계 수입니다.</p></div>
+            <div class="card"><div class="stat-label">막힘과 완료</div><div class="stat-value"><span id="statRoadmapBlocked">0</span> / <span id="statRoadmapDone">0</span></div><p>막힌 단계와 끝난 단계 수입니다.</p></div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <h3>진행 로드맵 단계 현황</h3>
+            <p style="margin-bottom:12px">아래 단계별 수를 누르면 진행 로드맵에서 해당 상태로 바로 걸러 봅니다.</p>
+            <div style="display:flex;gap:10px;flex-wrap:wrap" id="overviewStatusLinks"></div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="section-note"><h3 style="margin:0">회원·매장 운영 확인 상태</h3><span class="badge badge-date" id="overviewMemberTabBadge">사업자·매장 탭</span></div>
+            <div class="kv" style="margin-top:12px">
+              <div><dt>지금 보고 있는 탭</dt><dd id="overviewMemberTab">사업자·매장 탭</dd></div>
+              <div><dt>사업자 회원 표시 수</dt><dd id="overviewBusinessCount">전체 8명 중 8명 표시</dd></div>
+              <div><dt>소비자 회원 표시 수</dt><dd id="overviewConsumerCount">전체 8명 중 8명 표시</dd></div>
+              <div><dt>열람 기준</dt><dd>최고 관리자 전체 열람 · 일반 관리자 제한 열람</dd></div>
+            </div>
+          </div>
+          <div class="grid grid-2">
+            <div class="card">
+              <div class="section-note"><h3 style="margin:0">오늘의 운영 표시</h3><span class="badge badge-warn">운영 실시간 자료 아님</span></div>
+              <p style="margin-top:10px">기준일 2026년 12월 24일 검토 자료를 기준으로 메뉴와 버튼 규칙을 확인하는 화면입니다. 실제 회원, 매장, 쿠폰, 정산 자료는 표시하지 않습니다.</p>
+              <div class="kv">
+                <div><dt>자료 성격</dt><dd>검토 자료</dd></div>
+                <div><dt>기준일</dt><dd>2026년 12월 24일</dd></div>
+                <div><dt>실행 가능 범위</dt><dd>진행 로드맵만 편집 가능</dd></div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>바로 확인하기</h3>
+              <p>각 메뉴의 빈 상태와 비활성 버튼 규칙은 동일하게 적용됩니다.</p>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+                <button class="btn btn-primary" type="button" data-goto="roadmap">진행 로드맵 열기</button>
+                <button class="btn btn-secondary" type="button" data-goto="integration">연동 현황 열기</button>
+                <button class="btn btn-secondary" type="button" data-goto="members">회원·매장 운영 열기</button>
+                <button class="btn btn-secondary" type="button" data-goto="events">이벤트 관리 열기</button>
+                <button class="btn btn-secondary" type="button" data-goto="ads">광고·팝업 열기</button>
+                <button class="btn btn-secondary" type="button" data-goto="partners">영업 파트너 열기</button>
+                <button class="btn btn-secondary" type="button" data-goto="dataplan">운영 데이터 계획 열기</button>
+              </div>
+              <p style="margin-top:12px;font-size:13px">실행 불가 버튼은 비활성화되어 눌리지 않습니다.</p>
+            </div>
+          </div>
+          <div class="notice notice-amber" style="margin-top:16px">운영 실시간 자료가 아닙니다. 실제 자료 변경, 배포, 재시작은 하지 않습니다.</div>
+          <div class="grid grid-3" style="margin-top:16px">
+            <div class="card"><span class="badge badge-date">앱 내부 기능 근거 있음</span><h3 style="margin-top:12px">소비자앱 상태</h3><p>예약 확인, 쿠폰 받기, 설정처럼 앱 내부에서 기능을 확인할 수 있는 항목을 표시합니다.</p></div>
+            <div class="card"><span class="badge badge-draft">앱 내부 기능 근거 있음</span><h3 style="margin-top:12px">사업자앱 상태</h3><p>예약 확인, 쿠폰, 알바&amp;체험단, 정산/지갑, 설정 메뉴를 기준으로 표시합니다.</p></div>
+            <div class="card"><span class="badge badge-warn">연결 미확인</span><h3 style="margin-top:12px">연결 상태</h3><p>쿠폰 매장 사용과 알바&amp;체험단 처리, 정산/지갑은 연결 미확인으로 표시합니다.</p></div>
+          </div>
+        </section>
+
+        <!-- Roadmap -->
+        <section data-page="roadmap" class="hidden">
+          <div class="page-head">
+            <h1>진행 로드맵</h1>
+            <p>진행 로드맵만 추가, 편집, 삭제, 검색, 상태 필터, 백업 받기, 백업 복원을 브라우저 안에서 제공합니다. 이 내용은 실제 운영 자료가 아닙니다.</p>
+          </div>
+          <div class="toolbar">
+            <div class="toolbar-left">
+              <input id="roadmapSearch" class="search-input" type="search" aria-label="진행 로드맵 검색" />
+              <select id="roadmapStatusFilter" class="select-input" aria-label="상태 필터">
+                <option value="all">전체</option>
+                <option value="waiting">대기</option>
+                <option value="progress">진행 중</option>
+                <option value="blocked">막힘</option>
+                <option value="done">완료</option>
+              </select>
+            </div>
+            <div class="toolbar-right">
+              <button id="roadmapAddBtn" class="btn btn-primary" type="button">단계 추가</button>
+              <button id="roadmapBackupBtn" class="btn btn-secondary" type="button">백업 받기</button>
+              <label class="btn btn-secondary" for="roadmapRestoreInput" style="cursor:pointer">백업 복원</label>
+              <input id="roadmapRestoreInput" class="sr-only" type="file" accept=".json,application/json" />
+            </div>
+          </div>
+          <div id="roadmapList"></div>
+          <div class="notice notice-gray" style="margin-top:16px">백업 받기는 현재 브라우저 안의 진행 로드맵을 파일로 내려받는 기능입니다. 백업 복원은 선택한 백업 파일의 내용을 이 화면에만 반영합니다.</div>
+        </section>
+
+        <!-- Integration -->
+        <section data-page="integration" class="hidden">
+          <div class="page-head">
+            <h1>연동 현황</h1>
+            <p>소비자앱과 사업자앱 사이에서 주고받는 업무 흐름을 구분 표로 표시합니다. “앱 내부 기능 근거 있음”은 앱 안에서 해당 기능을 확인할 수 있다는 뜻이며, “연결 미확인”은 두 앱 사이 연결이 아직 확인되지 않았다는 뜻입니다. 연결이 확인되지 않은 항목은 이 화면에서 실행하지 않습니다.</p>
+          </div>
+
+          <div class="card" style="margin-bottom:16px">
+            <div class="section-note"><h3 style="margin:0">소비자앱과 사업자앱 업무 흐름</h3><span class="badge badge-warn">운영 실시간 자료 아님</span></div>
+            <p style="margin-top:10px">흐름은 신청에서 처리, 결과 반영까지의 순서로 읽습니다. 쿠폰은 받기와 매장 사용을 분리해 표시합니다.</p>
+            <p style="margin-top:10px">사업자앱 메뉴 기준: 예약 확인, 쿠폰, 알바&amp;체험단, 정산/지갑, 설정</p>
+            <div class="table-wrap" style="margin-top:14px">
+              <table aria-label="소비자앱과 사업자앱 업무 흐름">
+                <thead><tr><th>업무</th><th>소비자앱에서 시작</th><th>사업자앱에서 처리</th><th>결과 반영</th><th>구분</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><strong>예약 확인</strong></td>
+                    <td>소비자가 예약을 신청합니다.</td>
+                    <td>사업자가 예약 확인을 처리합니다.</td>
+                    <td>처리 결과가 소비자앱 예약 확인 화면에 반영됩니다.</td>
+                    <td><span class="badge badge-date">앱 내부 기능 근거 있음</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>쿠폰 받기</strong></td>
+                    <td>소비자가 쿠폰을 받습니다.</td>
+                    <td>사업자앱 처리 없이 받기 단계만 표시합니다.</td>
+                    <td>받은 쿠폰이 소비자앱에 표시됩니다.</td>
+                    <td><span class="badge badge-date">앱 내부 기능 근거 있음</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>쿠폰 매장 사용</strong></td>
+                    <td>소비자가 매장에서 사용을 요청합니다.</td>
+                    <td>사업자가 매장 사용을 처리합니다.</td>
+                    <td>사용 결과가 양쪽 화면에 반영됩니다.</td>
+                    <td><span class="badge badge-warn">연결 미확인</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>알바&amp;체험단</strong></td>
+                    <td>소비자가 알바와 체험단을 신청합니다.</td>
+                    <td>사업자가 알바 신청을 처리합니다.</td>
+                    <td>처리 결과가 소비자앱에 반영됩니다.</td>
+                    <td><span class="badge badge-warn">연결 미확인</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>정산/지갑</strong></td>
+                    <td>소비자앱 지갑 잔액이 합산으로 표시됩니다.</td>
+                    <td>사업자앱 정산 내역은 출처별로 분리해 확인하는 것을 원칙으로 표시합니다.</td>
+                    <td>실제 정산과 지급은 이 화면에서 실행하지 않습니다.</td>
+                    <td><span class="badge badge-warn">연결 미확인</span></td>
+                  </tr>
+                  <tr>
+                    <td><strong>설정</strong></td>
+                    <td>소비자앱 설정을 확인합니다.</td>
+                    <td>사업자앱 설정을 확인합니다.</td>
+                    <td>설정 변경은 이 화면에서 실행하지 않습니다.</td>
+                    <td><span class="badge badge-date">앱 내부 기능 근거 있음</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="margin-top:12px;font-size:13px">예약 확인, 쿠폰 받기, 설정은 앱 내부 기능 근거 있음으로 표시합니다. 쿠폰 매장 사용, 알바와 체험단 신청에서 처리와 결과 반영까지의 흐름, 정산/지갑은 연결 미확인으로 표시합니다. 쿠폰 받기와 매장 사용은 서로 다른 단계이므로 합쳐서 표시하지 않습니다.</p>
+          </div>
+
+          <div class="grid grid-3" style="margin-bottom:16px">
+            <div class="card"><span class="badge badge-date">앱 내부 기능 근거 있음</span><h3 style="margin-top:12px">앱 안에서 확인되는 기능</h3><p>예약 확인, 쿠폰 받기, 설정처럼 앱 내부에서 기능을 확인할 수 있는 항목입니다. 두 앱 사이 연결이 확인됐다는 뜻은 아닙니다.</p></div>
+            <div class="card"><span class="badge badge-warn">연결 미확인</span><h3 style="margin-top:12px">연결이 아직 확인되지 않은 항목</h3><p>쿠폰 매장 사용, 알바와 체험단의 신청에서 처리와 결과 반영, 정산/지갑처럼 두 앱 사이 연결이 확인되지 않은 항목입니다.</p></div>
+            <div class="card"><span class="badge badge-ready">실행 불가</span><h3 style="margin-top:12px">실행 버튼</h3><p>연결, 재시도, 중지, 등록 같은 실행 버튼은 비활성화합니다.</p></div>
+          </div>
+
+          <div class="empty"><strong>아직 표시할 실시간 연동 자료가 없습니다</strong><p>위 구분 표는 검토 자료 기준일 2026년 12월 24일 기준의 표시입니다. 실제 연결 상태가 아니며, 운영 실시간 자료가 아닙니다.</p></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-primary" type="button" disabled>연동 실행 불가</button>
+            <button class="btn btn-secondary" type="button" disabled>등록 불가</button>
+            <button class="btn btn-secondary" type="button" disabled>다시 점검 불가</button>
+            <button class="btn btn-danger" type="button" disabled>중지 불가</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-secondary" type="button" data-goto="members">회원·매장 운영에서 대상 확인하기</button>
+            <button class="btn btn-secondary" type="button" data-goto="dataplan">운영 데이터 계획으로 이동하기</button>
+          </div>
+          <p class="footer-note">비활성 버튼은 검토 화면에서 실행할 수 없음을 표시합니다.</p>
+        </section>
+
+        <!-- Members -->
+        <section data-page="members" class="hidden">
+          <div class="page-head">
+            <h1>회원·매장 운영</h1>
+            <p>사업자·매장과 소비자 회원을 탭으로 나눠 확인합니다. 실회원 개인정보는 표시하거나 입력받지 않습니다.</p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="회원·매장 운영 탭">
+            <button class="tab active" type="button" data-member-tab="business" role="tab" aria-selected="true">사업자·매장</button>
+            <button class="tab" type="button" data-member-tab="consumer" role="tab" aria-selected="false">소비자 회원</button>
+          </div>
+          <div class="notice notice-gray" style="margin-bottom:16px" id="memberTabStatus">지금은 사업자·매장 탭을 보고 있습니다. 소비자 회원 탭을 누르면 소비자 회원 화면으로 바로 바뀝니다.</div>
+
+          <div class="notice notice-gray" style="margin-bottom:16px">혜택 잔액 표시 원칙: 앱에는 합산 잔액만 표시하며, 관리 화면에서는 출처를 분리해 확인하는 것을 원칙으로 표시합니다. 실제 지급, 승격, 회수는 이 화면에서 실행하지 않습니다.</div>
+          <div data-member-panel="business">
+            <div class="card" style="margin-bottom:16px">
+              <span class="badge badge-date">사업자 회원 전용 공간</span>
+              <h3 style="margin-top:12px">사업자 회원 목록</h3>
+              <p>연령과 성별, 전화번호, 위치, 업종 대분류와 업종 소분류 항목을 목록으로 표시합니다. 전화번호는 가운데 자리를 가려 표시하고, 실제 회원이 아닌 검토용 표시입니다.</p>
+              <div class="kv" style="margin-top:12px">
+                <div><dt>열람 기준</dt><dd>최고 관리자 전체 열람</dd></div>
+                <div><dt>일반 관리자</dt><dd>전화번호와 위치 일부 제한 열람</dd></div>
+              </div>
+              <div class="form-grid" style="margin-top:16px">
+                <div class="field">
+                  <label for="businessGender">성별 구분</label>
+                  <select id="businessGender">
+                    <option value="all">전체</option>
+                    <option value="male">남성</option>
+                    <option value="female">여성</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="businessAge">나이 구간 구분</label>
+                  <select id="businessAge">
+                    <option value="all">전체 구간</option>
+                    <option value="young">만 19~29세</option>
+                    <option value="adult30">만 30~39세</option>
+                    <option value="adult40">만 40~49세</option>
+                    <option value="adult50">만 50세 이상</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="businessRegion">지역 구분</label>
+                  <select id="businessRegion">
+                    <option value="all">전체 지역</option>
+                    <option>서울</option>
+                    <option>경기</option>
+                    <option>인천</option>
+                    <option>부산</option>
+                    <option>대구</option>
+                    <option>광주</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="businessMajor">업종 대분류 구분</label>
+                  <select id="businessMajor">
+                    <option value="all">전체 대분류</option>
+                    <option>식당·맛집</option>
+                    <option>카페·디저트</option>
+                    <option>골프</option>
+                    <option>운동·헬스</option>
+                    <option>뷰티·미용</option>
+                    <option>생활·편의</option>
+                    <option>병원·약국</option>
+                    <option>주류/유흥</option>
+                    <option>숙박</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="businessMinor">업종 소분류 구분</label>
+                <select id="businessMinor">
+                  <option value="all">전체 소분류</option>
+                </select>
+              </div>
+              <p id="businessFilterStatus" style="margin-bottom:12px">전체 8명 중 8명을 표시합니다.</p>
+              <p id="businessSelectStatus" style="margin-bottom:12px">선택한 사업자 회원 0명입니다. 현재 걸러 본 목록을 기준으로 전체를 선택하거나 해제할 수 있습니다.</p>
+              <div class="table-wrap">
+                <table aria-label="사업자 회원 목록">
+                  <thead><tr><th><input type="checkbox" id="businessSelectAll" aria-label="사업자 회원 전체 선택" /></th><th>구분</th><th>연령</th><th>성별</th><th>전화번호</th><th>위치</th><th>업종 대분류</th><th>업종 소분류</th></tr></thead>
+                  <tbody id="businessListBody"></tbody>
+                </table>
+              </div>
+              <div id="businessEmpty" class="empty hidden" style="margin-top:16px"><strong>걸러 볼 사업자 회원이 없습니다</strong><p>성별과 나이 구간, 지역과 업종 구분을 바꾸면 다른 회원을 볼 수 있습니다.</p></div>
+              <div class="preview-box" style="margin-top:16px">
+                <h4>선택 대상 지급 미리보기</h4>
+                <p id="businessPreviewEmpty">아직 선택한 사업자 회원이 없습니다. 목록에서 체크하면 정회원 승급 여부와 충전 금액 기준 예상 합계가 바로 표시됩니다.</p>
+                <div id="businessPreviewBody" class="hidden">
+                  <div class="kv">
+                    <div><dt>선택 인원</dt><dd id="pvBusinessSelectedCount">0명</dd></div>
+                    <div><dt>정회원 승급</dt><dd id="pvBusinessMembership">정회원 승급 포함</dd></div>
+                    <div><dt>1인당 충전 금액</dt><dd id="pvBusinessAmountEach">입력 없음</dd></div>
+                    <div><dt>예상 합계</dt><dd id="pvBusinessAmountTotal">0원</dd></div>
+                  </div>
+                  <p id="pvBusinessSelectedNames" style="margin-top:10px"></p>
+                  <p style="margin-top:8px;font-size:13px">실제 지급과 승급은 실행하지 않습니다. 금액과 선택 결과는 이 화면 미리보기에서만 표시됩니다.</p>
+                </div>
+              </div>
+            </div>
+            <div class="card" style="margin-bottom:16px">
+              <span class="badge badge-ready">매장 목록</span>
+              <h3 style="margin-top:12px">매장 목록</h3>
+              <p>표시할 매장 자료가 없어 빈 상태로 표시합니다.</p>
+              <div class="table-wrap" style="margin-top:14px"><table aria-label="매장 목록"><thead><tr><th>구분</th><th>표시</th><th>상태</th></tr></thead><tbody><tr><td>매장</td><td>자료 없음</td><td><span class="badge badge-ready">준비 중</span></td></tr></tbody></table></div>
+            </div>
+            <div class="card" style="margin-bottom:16px">
+              <span class="badge badge-draft">추가 매장 준비</span>
+              <h3 style="margin-top:12px">추가 매장 준비 카드</h3>
+              <p>새 매장을 추가하는 준비 화면입니다. 실제 등록 버튼은 비활성화되어 있습니다.</p>
+              <div style="margin-top:14px"><button class="btn btn-primary" type="button" disabled>추가 매장 등록 불가</button></div>
+            </div>
+            <div class="grid grid-2" style="margin-top:16px">
+              <div class="card"><span class="badge badge-ready">비활성 혜택 카드</span><h3 style="margin-top:12px">혜택 카드</h3><p>혜택 지급과 승격은 이 검토 화면에서 실행할 수 없습니다.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-secondary" type="button" disabled>혜택 지급 불가</button><button class="btn btn-secondary" type="button" disabled>혜택 승격 불가</button></div></div>
+              <div class="card"><span class="badge badge-ready">비활성 혜택 카드</span><h3 style="margin-top:12px">회수 카드</h3><p>혜택 회수와 취소는 이 검토 화면에서 실행할 수 없습니다.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-danger" type="button" disabled>혜택 회수 불가</button><button class="btn btn-secondary" type="button" disabled>취소 불가</button></div></div>
+            </div>
+          </div>
+
+          <div data-member-panel="consumer" class="hidden">
+            <div class="card">
+              <span class="badge badge-date">소비자 회원 전용 공간</span>
+              <h3 style="margin-top:12px">소비자 회원 목록</h3>
+              <p>연령과 성별, 전화번호, 위치 항목을 목록으로 표시합니다. 전화번호는 가운데 자리를 가려 표시하고, 실제 회원이 아닌 검토용 표시입니다.</p>
+              <div class="kv" style="margin-top:12px">
+                <div><dt>열람 기준</dt><dd>최고 관리자 전체 열람</dd></div>
+                <div><dt>일반 관리자</dt><dd>전화번호와 위치 일부 제한 열람</dd></div>
+              </div>
+              <div class="form-grid" style="margin-top:16px">
+                <div class="field">
+                  <label for="consumerGender">성별 구분</label>
+                  <select id="consumerGender">
+                    <option value="all">전체</option>
+                    <option value="male">남성</option>
+                    <option value="female">여성</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="consumerAge">나이 구간 구분</label>
+                  <select id="consumerAge">
+                    <option value="all">전체 구간</option>
+                    <option value="teen">만 14~18세</option>
+                    <option value="young">만 19~29세</option>
+                    <option value="adult30">만 30~39세</option>
+                    <option value="adult40">만 40~49세</option>
+                    <option value="adult50">만 50세 이상</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="consumerRegion">지역 구분</label>
+                <select id="consumerRegion">
+                  <option value="all">전체 지역</option>
+                  <option>서울</option>
+                  <option>경기</option>
+                  <option>인천</option>
+                  <option>부산</option>
+                  <option>대구</option>
+                  <option>광주</option>
+                </select>
+              </div>
+              <p id="consumerFilterStatus" style="margin-bottom:12px">전체 8명 중 8명을 표시합니다.</p>
+              <p id="consumerSelectStatus" style="margin-bottom:12px">선택한 소비자 회원 0명입니다. 현재 걸러 본 목록을 기준으로 전체를 선택하거나 해제할 수 있습니다.</p>
+              <div class="table-wrap">
+                <table aria-label="소비자 회원 목록">
+                  <thead><tr><th><input type="checkbox" id="consumerSelectAll" aria-label="소비자 회원 전체 선택" /></th><th>구분</th><th>연령</th><th>성별</th><th>전화번호</th><th>위치</th><th>회원 상태</th></tr></thead>
+                  <tbody id="consumerListBody"></tbody>
+                </table>
+              </div>
+              <div id="consumerEmpty" class="empty hidden" style="margin-top:16px"><strong>걸러 볼 소비자 회원이 없습니다</strong><p>성별과 나이 구간, 지역 구분을 바꾸면 다른 회원을 볼 수 있습니다.</p></div>
+              <div class="preview-box" style="margin-top:16px">
+                <h4>선택 대상 지급 미리보기</h4>
+                <p id="consumerPreviewEmpty">아직 선택한 소비자 회원이 없습니다. 목록에서 체크하면 정회원 승급 여부와 충전 금액 기준 예상 합계가 바로 표시됩니다.</p>
+                <div id="consumerPreviewBody" class="hidden">
+                  <div class="kv">
+                    <div><dt>선택 인원</dt><dd id="pvConsumerSelectedCount">0명</dd></div>
+                    <div><dt>정회원 승급</dt><dd id="pvConsumerMembership">정회원 승급 포함</dd></div>
+                    <div><dt>1인당 충전 금액</dt><dd id="pvConsumerAmountEach">입력 없음</dd></div>
+                    <div><dt>예상 합계</dt><dd id="pvConsumerAmountTotal">0원</dd></div>
+                  </div>
+                  <p id="pvConsumerSelectedNames" style="margin-top:10px"></p>
+                  <p style="margin-top:8px;font-size:13px">실제 지급과 승급은 실행하지 않습니다. 금액과 선택 결과는 이 화면 미리보기에서만 표시됩니다.</p>
+                </div>
+              </div>
+            </div>
+            <div class="card" style="margin-top:16px">
+              <span class="badge badge-date">회원 구분 기준</span>
+              <h3 style="margin-top:12px">일반회원과 정회원, 미성년 회원 구분</h3>
+              <p>일반회원과 정회원은 활성 멤버십 여부로 나누고, 미성년 회원은 본인확인으로 확인된 연령으로 나눕니다. 정회원이어도 성인 전용 쿠폰은 성인 본인확인이 따로 필요하고, 확인된 미성년 회원은 성인 전용 쿠폰을 받을 수 없습니다.</p>
+              <div class="table-wrap" style="margin-top:14px">
+                <table aria-label="회원 구분 기준">
+                  <thead><tr><th>구분</th><th>실제 의미</th><th>쿠폰 이용 기준</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>일반회원</strong></td><td>활성 멤버십이 없는 무료 이용자입니다.</td><td>혜택액 10,000원 미만 쿠폰을 이용할 수 있습니다.</td></tr>
+                    <tr><td><strong>정회원</strong></td><td>월 10,000원 멤버십의 유효 구독자입니다.</td><td>혜택액 10,000원 이상 쿠폰을 이용할 수 있습니다.</td></tr>
+                    <tr><td><strong>미성년 회원</strong></td><td>본인확인으로 만 19세 미만임이 확인된 이용자입니다.</td><td>성인 전용 쿠폰은 제한되고, 일정 고액 쿠폰은 예외로 받을 수 있습니다.</td></tr>
+                    <tr><td><strong>본인확인 미완료</strong></td><td>서버가 연령과 본인확인을 인정하지 않는 상태입니다.</td><td>확인이 필요한 기능과 쿠폰, 결제는 거부될 수 있습니다.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p style="margin-top:12px;font-size:13px">성인 여부는 화면에서 고른 값으로 정하지 않고 본인확인 결과와 확인된 연령으로 판정합니다. 유해 업종으로 등록된 사업자의 쿠폰과 체험단은 미성년 회원에게 노출하지 않는 것으로 표시합니다.</p>
+            </div>
+            <div class="grid grid-2" style="margin-top:16px">
+              <div class="card"><span class="badge badge-ready">비활성 혜택 카드</span><h3 style="margin-top:12px">소비자 혜택 카드</h3><p>소비자 대상 혜택도 검토 화면에서는 지급과 승격을 실행할 수 없습니다.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-secondary" type="button" disabled>혜택 지급 불가</button><button class="btn btn-secondary" type="button" disabled>혜택 승격 불가</button></div></div>
+              <div class="card"><span class="badge badge-ready">비활성 혜택 카드</span><h3 style="margin-top:12px">소비자 회수 카드</h3><p>회수와 취소 버튼은 비활성화되어 있습니다.</p><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn btn-danger" type="button" disabled>혜택 회수 불가</button><button class="btn btn-secondary" type="button" disabled>취소 불가</button></div></div>
+            </div>
+          </div>
+
+          <div class="notice notice-red" style="margin-top:16px">비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</div>
+        </section>
+
+        <!-- Events -->
+        <section data-page="events" class="hidden">
+          <div class="page-head">
+            <h1>이벤트 관리</h1>
+            <p>브라우저 내 미저장 초안 미리보기만 제공합니다. 실제 지급, 승격, 회수, 등록 버튼은 비활성화되어 있습니다.</p>
+          </div>
+          <div class="grid grid-2" style="align-items:start;margin-bottom:16px">
+            <div class="card">
+              <span class="badge badge-draft">조건 자리</span>
+              <h3 style="margin-top:12px">대상과 기간, 지역, 업종</h3>
+              <p style="margin-bottom:14px">사업자 회원과 소비자 회원을 대상으로 정회원 부여와 충전금 지급을 묶어 설계하는 자리입니다.</p>
+              <div class="field">
+                <label for="eventTarget">대상</label>
+                <select id="eventTarget">
+                  <option>전체 선택</option>
+                  <option>사업자 회원</option>
+                  <option>소비자 회원</option>
+                </select>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="eventStart">시작일</label>
+                  <input id="eventStart" type="date" value="2026-12-24" />
+                </div>
+                <div class="field">
+                  <label for="eventEnd">종료일</label>
+                  <input id="eventEnd" type="date" value="2026-12-31" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="eventRegion">지역</label>
+                <input id="eventRegion" type="text" />
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="eventMajor">사업자 업종 대분류</label>
+                  <select id="eventMajor">
+                    <option>식당·맛집</option>
+                    <option>카페·디저트</option>
+                    <option>골프</option>
+                    <option>운동·헬스</option>
+                    <option>뷰티·미용</option>
+                    <option>생활·편의</option>
+                    <option>병원·약국</option>
+                    <option>주류/유흥</option>
+                    <option>숙박</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="eventMinor">사업자 업종 소분류</label>
+                  <select id="eventMinor">
+                    <option>한식</option>
+                    <option>중식</option>
+                    <option>일식</option>
+                    <option>양식</option>
+                    <option>고기</option>
+                    <option>치킨</option>
+                    <option>피자</option>
+                    <option>분식</option>
+                    <option>주점</option>
+                    <option>반찬</option>
+                    <option>기타</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <span class="badge badge-date">혜택 자리</span>
+              <h3 style="margin-top:12px">정회원 부여와 충전금 지급</h3>
+              <p style="margin-bottom:14px">정회원 부여와 충전금 지급을 한 묶음으로 설계하는 자리입니다. 아래 금액은 미리보기에서만 표시됩니다.</p>
+              <div class="field">
+                <label for="eventMembership">정회원 부여</label>
+                <select id="eventMembership">
+                  <option>정회원 부여 포함</option>
+                  <option>정회원 부여 제외</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="eventAmount">충전 금액</label>
+                <input id="eventAmount" type="text" />
+              </div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+                <button class="btn btn-secondary" type="button" disabled>지급 불가</button>
+                <button class="btn btn-secondary" type="button" disabled>승격 불가</button>
+                <button class="btn btn-danger" type="button" disabled>회수 불가</button>
+                <button class="btn btn-secondary" type="button" disabled>등록 불가</button>
+              </div>
+              <p style="margin-top:12px;font-size:13px">실행 버튼은 눌리지 않게 닫아 두었습니다. 금액과 조건은 아래 미리보기에서만 표시됩니다.</p>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <span class="badge badge-date">대상 선택 자리</span>
+            <h3 style="margin-top:12px">회원·매장 운영과 연동되는 대상 선택</h3>
+            <p style="margin-bottom:14px">회원·매장 운영에서 체크한 사업자 회원과 소비자 회원이 이곳에도 그대로 표시됩니다. 이곳에서 체크를 바꾸면 회원·매장 운영 목록과 미리보기에 바로 반영됩니다. 대상 구분을 고르면 해당 회원의 선택 목록만 표시됩니다.</p>
+            <p id="eventSelectStatus" style="margin-bottom:12px">선택한 회원 0명입니다. 사업자 회원 0명, 소비자 회원 0명을 선택했습니다.</p>
+            <div class="form-grid" style="margin-top:4px">
+              <div class="field">
+                <label for="eventSelectBusinessAll">사업자 회원 전체 선택</label>
+                <div><input type="checkbox" id="eventSelectBusinessAll" aria-label="이벤트 사업자 회원 전체 선택" /> 현재 걸러 본 사업자 회원 전체</div>
+              </div>
+              <div class="field">
+                <label for="eventSelectConsumerAll">소비자 회원 전체 선택</label>
+                <div><input type="checkbox" id="eventSelectConsumerAll" aria-label="이벤트 소비자 회원 전체 선택" /> 현재 걸러 본 소비자 회원 전체</div>
+              </div>
+            </div>
+            <div class="table-wrap" style="margin-top:14px">
+              <table aria-label="이벤트 대상 선택 목록">
+                <thead><tr><th><input type="checkbox" id="eventSelectAllVisible" aria-label="이벤트 대상 전체 선택" /></th><th>구분</th><th>회원 구분</th><th>연령</th><th>성별</th><th>위치</th><th>업종 또는 상태</th></tr></thead>
+                <tbody id="eventTargetBody"></tbody>
+              </table>
+            </div>
+            <div id="eventTargetEmpty" class="empty hidden" style="margin-top:16px"><strong>표시할 대상이 없습니다</strong><p>대상 구분을 바꾸거나 회원·매장 운영에서 걸러 본 결과를 바꾸면 이곳 목록이 바로 바뀝니다.</p></div>
+            <div class="grid grid-2" style="margin-top:16px;align-items:start">
+              <div class="preview-box">
+                <h4>일괄 지급 미리보기</h4>
+                <p>선택한 전체 회원에게 같은 조건을 적용한 예상 합계를 표시합니다.</p>
+                <div class="kv" style="margin-top:10px">
+                  <div><dt>선택 인원</dt><dd id="pvEventBatchCount">0명</dd></div>
+                  <div><dt>정회원 승급</dt><dd id="pvEventBatchMembership">정회원 승급 포함</dd></div>
+                  <div><dt>1인당 충전 금액</dt><dd id="pvEventBatchEach">입력 없음</dd></div>
+                  <div><dt>예상 합계</dt><dd id="pvEventBatchTotal">0원</dd></div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+                  <button class="btn btn-secondary" type="button" disabled>일괄 지급 불가</button>
+                  <button class="btn btn-secondary" type="button" disabled>일괄 승급 불가</button>
+                </div>
+              </div>
+              <div class="preview-box">
+                <h4>개별 지급 미리보기</h4>
+                <p>선택한 회원 한 명씩 충전 금액과 승급 여부를 나누어 표시합니다.</p>
+                <div id="eventIndividualEmpty" style="margin-top:10px">아직 선택한 회원이 없습니다. 위 목록에서 회원을 체크하면 한 명씩 표시됩니다.</div>
+                <div id="eventIndividualBody" class="hidden" style="margin-top:10px">
+                  <div class="table-wrap">
+                    <table aria-label="개별 지급 미리보기">
+                      <thead><tr><th>회원</th><th>구분</th><th>정회원 승급</th><th>충전 금액</th></tr></thead>
+                      <tbody id="eventIndividualListBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+                  <button class="btn btn-secondary" type="button" disabled>개별 지급 불가</button>
+                  <button class="btn btn-secondary" type="button" disabled>개별 승급 불가</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-2" style="align-items:start">
+            <div class="card">
+              <h3>이벤트 초안 작성</h3>
+              <p style="margin-bottom:14px">아래 내용은 이 브라우저 안에서만 미리보기로 보입니다. 저장하거나 실제 운영에 반영하지 않습니다.</p>
+              <div class="field"><label for="eventTitle">이벤트 제목 초안</label><input id="eventTitle" type="text" /></div>
+              <div class="field"><label for="eventDesc">이벤트 내용 초안</label><textarea id="eventDesc" rows="4"></textarea></div>
+              <div class="field"><label for="eventWhen">표시 시기 초안</label><select id="eventWhen"><option>게시 전 검토</option><option>게시 예정</option><option>종료 후 보관</option></select></div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+                <button id="eventPreviewBtn" class="btn btn-primary" type="button">초안 미리보기</button>
+                <button class="btn btn-secondary" type="button" disabled>지급 불가</button>
+                <button class="btn btn-secondary" type="button" disabled>승격 불가</button>
+                <button class="btn btn-secondary" type="button" disabled>등록 불가</button>
+                <button class="btn btn-danger" type="button" disabled>회수 불가</button>
+              </div>
+            </div>
+            <div class="preview-box" aria-live="polite">
+              <h4>미저장 초안 미리보기</h4>
+              <p id="eventPreviewEmpty">아직 미리보기할 초안이 없습니다. 왼쪽에서 제목이나 조건을 입력하면 바로 표시됩니다.</p>
+              <div id="eventPreviewBody" class="hidden">
+                <p><strong id="pvEventTitle">제목 없음</strong></p>
+                <p id="pvEventDesc">내용 없음</p>
+                <div class="kv">
+                  <div><dt>대상</dt><dd id="pvEventTarget">전체 선택</dd></div>
+                  <div><dt>기간</dt><dd id="pvEventPeriod">2026년 12월 24일부터 2026년 12월 31일까지</dd></div>
+                  <div><dt>지역</dt><dd id="pvEventRegion">입력 없음</dd></div>
+                  <div><dt>사업자 업종 대분류</dt><dd id="pvEventMajor">식당·맛집</dd></div>
+                  <div><dt>사업자 업종 소분류</dt><dd id="pvEventMinor">한식</dd></div>
+                  <div><dt>정회원 부여</dt><dd id="pvEventMembership">정회원 부여 포함</dd></div>
+                  <div><dt>충전 금액</dt><dd id="pvEventAmount">입력 없음</dd></div>
+                  <div><dt>표시 시기</dt><dd id="pvEventWhen">게시 전 검토</dd></div>
+                  <div><dt>저장 여부</dt><dd>미저장 초안</dd></div>
+                  <div><dt>실행 여부</dt><dd>지급, 승격, 회수, 등록 불가</dd></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-secondary" type="button" data-goto="members">회원·매장 운영에서 대상 확인하기</button>
+            <button class="btn btn-secondary" type="button" data-goto="ads">광고·팝업 미리보기로 이동하기</button>
+          </div>
+          <div class="notice notice-red" style="margin-top:16px">비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</div>
+        </section>
+
+        <!-- Ads -->
+        <section data-page="ads" class="hidden">
+          <div class="page-head">
+            <h1>광고·팝업</h1>
+            <p>브라우저 내 미저장 초안 미리보기만 제공합니다. 실제 등록, 게시, 중지 버튼은 비활성화되어 있습니다.</p>
+          </div>
+          <div class="grid grid-2" style="align-items:start">
+            <div class="card">
+              <h3>광고·팝업 초안 작성</h3>
+              <p style="margin-bottom:14px">아래 내용은 이 브라우저 안에서만 미리보기로 보입니다. 실제 광고나 팝업을 게시하지 않습니다.</p>
+              <div class="field"><label for="adTitle">광고·팝업 제목 초안</label><input id="adTitle" type="text" /></div>
+              <div class="field"><label for="adDesc">광고·팝업 내용 초안</label><textarea id="adDesc" rows="4"></textarea></div>
+              <div class="field"><label for="adPlace">노출 위치 초안</label><select id="adPlace"><option>첫 화면 팝업</option><option>목록 상단 배너</option><option>상세 화면 표시</option></select></div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+                <button id="adPreviewBtn" class="btn btn-primary" type="button">초안 미리보기</button>
+                <button class="btn btn-secondary" type="button" disabled>게시 불가</button>
+                <button class="btn btn-danger" type="button" disabled>중지 불가</button>
+              </div>
+            </div>
+            <div class="preview-box" aria-live="polite">
+              <h4>미저장 초안 미리보기</h4>
+              <p id="adPreviewEmpty">아직 미리보기할 초안이 없습니다. 왼쪽에서 제목이나 내용을 입력하면 바로 표시됩니다.</p>
+              <div id="adPreviewBody" class="hidden">
+                <p><strong id="pvAdTitle">제목 없음</strong></p>
+                <p id="pvAdDesc">내용 없음</p>
+                <div class="kv">
+                  <div><dt>노출 위치</dt><dd id="pvAdPlace">첫 화면 팝업</dd></div>
+                  <div><dt>저장 여부</dt><dd>미저장 초안</dd></div>
+                  <div><dt>실행 여부</dt><dd>게시·중지 불가</dd></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-secondary" type="button" data-goto="events">이벤트 관리 미리보기로 돌아가기</button>
+            <button class="btn btn-secondary" type="button" data-goto="partners">영업 파트너 현황으로 이동하기</button>
+          </div>
+          <div class="notice notice-red" style="margin-top:16px">비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</div>
+        </section>
+
+        <!-- Partners -->
+        <section data-page="partners" class="hidden">
+          <div class="page-head">
+            <h1>영업 파트너</h1>
+            <p>고유 링크 생성 자리와 영업 수당 계산 표를 미리보기로만 표시합니다. 실제 발송, 결제 처리, 지급, 승격, 회수 같은 실행 버튼은 제공하지 않습니다.</p>
+          </div>
+          <div class="grid grid-2" style="align-items:start;margin-bottom:16px">
+            <div class="card">
+              <span class="badge badge-draft">파트너 확인 자리</span>
+              <h3 style="margin-top:12px">영업 파트너를 먼저 확인합니다</h3>
+              <p style="margin-bottom:14px">영업 파트너를 먼저 고르면 그 사람의 인적사항이 아래에 표시됩니다. 인적사항을 확인한 뒤 맨 아래에서 그 사람 전용 고유 링크를 생성합니다.</p>
+              <div class="field">
+                <label for="partnerSelect">영업 파트너 선택</label>
+                <select id="partnerSelect">
+                  <option value="partner1">영업 파트너 1</option>
+                  <option value="partner2">영업 파트너 2</option>
+                  <option value="partner3">영업 파트너 3</option>
+                </select>
+              </div>
+              <div class="kv" style="margin-top:4px">
+                <div><dt>표시 이름</dt><dd id="partnerCardName">영업 파트너 1</dd></div>
+                <div><dt>구분</dt><dd id="partnerCardType">사업자 회원</dd></div>
+                <div><dt>지역</dt><dd id="partnerCardRegion">서울</dd></div>
+                <div><dt>담당 업종</dt><dd id="partnerCardCategory">식당·맛집</dd></div>
+                <div><dt>가입 기록</dt><dd id="partnerCardJoined">사업자용 가입 12건</dd></div>
+                <div><dt>결제 기록</dt><dd id="partnerCardPayments">10건</dd></div>
+              </div>
+              <div class="field">
+                <label for="partnerTarget">가입 대상</label>
+                <select id="partnerTarget">
+                  <option>사업자용</option>
+                  <option>소비자용</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="partnerChannel">공유 구분</label>
+                <select id="partnerChannel">
+                  <option>유튜브 공유용</option>
+                  <option>인스타그램 공유용</option>
+                  <option>카카오톡 공유용</option>
+                </select>
+              </div>
+              <p style="margin-top:12px;font-size:13px">가입 대상과 공유 구분을 고른 뒤 맨 아래 생성 자리에서 그 사람 전용 링크를 만듭니다.</p>
+            </div>
+            <div class="preview-box" aria-live="polite">
+              <h4>선택한 파트너 확인</h4>
+              <p id="partnerLinkEmpty">영업 파트너를 고르면 그 사람의 인적사항과 가입 기록이 왼쪽 카드에 표시됩니다.</p>
+              <div id="partnerLinkBody" class="hidden">
+                <div class="kv">
+                  <div><dt>선택한 파트너</dt><dd id="pvPartnerName">영업 파트너 1</dd></div>
+                  <div><dt>가입 대상</dt><dd id="pvPartnerTarget">사업자용</dd></div>
+                  <div><dt>공유 구분</dt><dd id="pvPartnerChannel">유튜브 공유용</dd></div>
+                  <div><dt>기존 가입 기록</dt><dd id="pvPartnerList">사업자용 가입 12건</dd></div>
+                  <div><dt>사용 규칙</dt><dd>항상 같은 링크 사용</dd></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <span class="badge badge-live">맨 끝 생성 자리</span>
+            <h3 style="margin-top:12px">선택한 파트너 전용 링크 생성</h3>
+            <p>위에서 확인한 파트너의 인적사항과 가입 대상, 공유 구분이 맞는지 확인한 뒤 생성합니다. 다시 생성해도 같은 파트너의 기존 가입 기록을 그대로 가져옵니다.</p>
+            <div class="kv" style="margin-top:12px">
+              <div><dt>생성할 파트너</dt><dd id="pvPartnerCreateName">영업 파트너 1</dd></div>
+              <div><dt>가입 대상</dt><dd id="pvPartnerCreateTarget">사업자용</dd></div>
+              <div><dt>공유 구분</dt><dd id="pvPartnerCreateChannel">유튜브 공유용</dd></div>
+              <div><dt>가져올 가입 기록</dt><dd id="pvPartnerCreateJoined">사업자용 가입 12건</dd></div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+              <button id="partnerLinkBtn" class="btn btn-primary" type="button">이 파트너 링크 생성</button>
+              <button class="btn btn-secondary" type="button" disabled>발송 불가</button>
+              <button class="btn btn-secondary" type="button" disabled>복사 불가</button>
+            </div>
+            <p style="margin-top:12px;font-size:13px">실제 발송과 복사는 이 화면에서 실행하지 않습니다. 생성해도 기존 가입 기록은 그대로 유지됩니다.</p>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <span class="badge badge-date">영업 수당 자리</span>
+            <h3 style="margin-top:12px">개인별 영업 수당 계산</h3>
+            <p>선택한 파트너의 가입 기록과 결제 기록을 그대로 가져와 계산합니다. 1만 원 정기 결제 기준 20퍼센트로 산정하고, 산정 금액에서 3.3퍼센트 세금을 공제한 실수당을 미리보기에서 바로 계산합니다.</p>
+            <div class="form-grid" style="margin-top:14px">
+              <div class="field">
+                <label for="partnerOwner">소유자 구분</label>
+                <select id="partnerOwner">
+                  <option>사업자 회원</option>
+                  <option>소비자 회원</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="partnerRoute">가입 경로 구분</label>
+                <select id="partnerRoute">
+                  <option>사업자용 고유 링크</option>
+                  <option>소비자용 고유 링크</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="partnerPayments">결제 건수</label>
+              <input id="partnerPayments" type="number" min="0" step="1" value="10" />
+            </div>
+            <div class="table-wrap" style="margin-top:14px">
+              <table aria-label="영업 수당 계산 표">
+                <thead><tr><th>소유자 구분</th><th>가입 경로 구분</th><th>결제 건수</th><th>산정 금액</th><th>세금 공제액</th><th>실수당 합계</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td id="pvPartnerOwner">사업자 회원</td>
+                    <td id="pvPartnerRoute">사업자용 고유 링크</td>
+                    <td id="pvPartnerCount">10건</td>
+                    <td id="pvPartnerGross">20,000원</td>
+                    <td id="pvPartnerTax">660원</td>
+                    <td><strong id="pvPartnerNet">19,340원</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p style="margin-top:12px;font-size:13px">계산 기준은 1만 원 정기 결제 1건마다 산정 금액 2,000원, 세금 공제액 66원, 실수당 1,934원으로 표시합니다.</p>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <span class="badge badge-date">고유 번호 묶음 자리</span>
+            <h3 style="margin-top:12px">파트너별 고유 번호와 전용 초대 연결</h3>
+            <p style="margin-bottom:14px">파트너를 고른 뒤 아래 생성 자리에서 고유 번호와 전용 초대 연결을 한 묶음으로 만듭니다. 만든 묶음은 목록에서 바로 조회할 수 있고, 다시 생성해도 같은 파트너의 기존 가입·결제 기록을 그대로 가져옵니다. 실제 발급과 발송은 실행하지 않습니다.</p>
+            <div class="kv">
+              <div><dt>선택한 파트너</dt><dd id="pvPartnerBundleName">영업 파트너 1</dd></div>
+              <div><dt>파트너 고유 번호</dt><dd id="pvPartnerCode">미생성</dd></div>
+              <div><dt>전용 초대 연결</dt><dd id="pvPartnerInviteLink">미생성</dd></div>
+              <div><dt>합산 기준</dt><dd>초대 연결 유입과 고유 번호 직접 입력 모두 합산</dd></div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+              <button id="partnerBundleBtn" class="btn btn-primary" type="button">고유 번호와 초대 연결 생성</button>
+              <button class="btn btn-secondary" type="button" disabled>실제 발급 불가</button>
+              <button class="btn btn-secondary" type="button" disabled>발송 불가</button>
+              <button class="btn btn-secondary" type="button" disabled>복사 불가</button>
+            </div>
+            <p style="margin-top:12px;font-size:13px">생성한 고유 번호와 전용 초대 연결은 아래 목록에 표시됩니다. 발송과 복사는 이 화면에서 실행하지 않습니다.</p>
+            <div class="table-wrap" style="margin-top:14px">
+              <table aria-label="파트너 고유 번호와 전용 초대 연결 목록">
+                <thead><tr><th>영업 파트너</th><th>고유 번호</th><th>전용 초대 연결 표시</th><th>가입 대상</th><th>공유 구분</th><th>합산 가입 기록</th><th>합산 결제 기록</th><th>상태</th></tr></thead>
+                <tbody id="partnerBundleBody"></tbody>
+              </table>
+            </div>
+            <div id="partnerBundleEmpty" class="empty hidden" style="margin-top:16px"><strong>아직 생성한 묶음이 없습니다</strong><p>위 생성 자리에서 고유 번호와 전용 초대 연결을 만들면 이곳 목록에 표시됩니다.</p></div>
+          </div>
+          <div class="card" style="margin-bottom:16px">
+            <span class="badge badge-date">실적 비교 자리</span>
+            <h3 style="margin-top:12px">파트너별 방문부터 정산 예정 금액까지 비교</h3>
+            <p style="margin-bottom:14px">방문, 배너 클릭, 설치 완료, 가입, 결제 전환과 정산 예정 금액을 파트너별로 한눈에 비교합니다. 초대 연결로 들어온 기록과 가입·결제 때 고유 번호를 직접 입력한 기록을 같은 파트너 실적으로 합산해 표시합니다.</p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="partnerPeriod">기간 구분</label>
+                <select id="partnerPeriod">
+                  <option value="all">전체 기간</option>
+                  <option value="week">최근 7일</option>
+                  <option value="month">최근 30일</option>
+                  <option value="quarter">최근 90일</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="partnerCompareTarget">가입 대상 구분</label>
+                <select id="partnerCompareTarget">
+                  <option value="all">전체 대상</option>
+                  <option>사업자용</option>
+                  <option>소비자용</option>
+                </select>
+              </div>
+            </div>
+            <p id="partnerCompareStatus" style="margin-bottom:12px">전체 기간 기준으로 파트너 3명을 비교합니다.</p>
+            <div class="table-wrap">
+              <table aria-label="파트너별 실적 비교 표">
+                <thead><tr><th>영업 파트너</th><th>고유 번호</th><th>방문</th><th>배너 클릭</th><th>설치 완료</th><th>가입</th><th>결제 전환</th><th>정산 예정 금액</th><th>합산 방식</th></tr></thead>
+                <tbody id="partnerCompareBody"></tbody>
+              </table>
+            </div>
+            <div id="partnerCompareEmpty" class="empty hidden" style="margin-top:16px"><strong>비교할 파트너 실적이 없습니다</strong><p>기간과 가입 대상 구분을 바꾸면 다른 실적을 볼 수 있습니다.</p></div>
+            <p style="margin-top:12px;font-size:13px">정산 예정 금액은 결제 전환 건수를 1만 원 정기 결제 기준으로 산정한 뒤 20퍼센트에서 3.3퍼센트 세금을 공제한 실수당 합계입니다. 실제 지급과 정산은 실행하지 않습니다.</p>
+          </div>
+          <div class="table-wrap" style="margin-bottom:16px">
+            <table aria-label="영업 파트너 빈 상태 표">
+              <thead><tr><th>구분</th><th>표시</th><th>현재 상태</th><th>실행</th></tr></thead>
+              <tbody>
+                <tr><td><strong>파트너 목록</strong></td><td>선택한 파트너의 인적사항과 가입 기록을 위쪽 카드에서 확인합니다.</td><td><span class="badge badge-date">표시 중</span></td><td><button class="btn btn-secondary small-btn" type="button" disabled>등록 불가</button></td></tr>
+                <tr><td><strong>파트너 혜택</strong></td><td>혜택 지급과 승격은 실행할 수 없습니다.</td><td><span class="badge badge-ready">준비 중</span></td><td><button class="btn btn-secondary small-btn" type="button" disabled>지급 불가</button></td></tr>
+                <tr><td><strong>파트너 회수</strong></td><td>혜택 회수와 취소는 실행할 수 없습니다.</td><td><span class="badge badge-ready">준비 중</span></td><td><button class="btn btn-danger small-btn" type="button" disabled>회수 불가</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="empty"><strong>선택한 파트너의 기록이 위쪽에 표시됩니다</strong><p>파트너를 바꾸면 인적사항과 가입 기록, 결제 기록이 바로 바뀝니다. 파트너 실행 버튼은 모두 비활성화되어 있습니다.</p></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-primary" type="button" disabled>파트너 등록 불가</button>
+            <button class="btn btn-secondary" type="button" disabled>혜택 지급 불가</button>
+            <button class="btn btn-secondary" type="button" disabled>혜택 승격 불가</button>
+            <button class="btn btn-danger" type="button" disabled>혜택 회수 불가</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-secondary" type="button" data-goto="events">이벤트 관리 미리보기로 돌아가기</button>
+            <button class="btn btn-secondary" type="button" data-goto="dataplan">운영 데이터 계획으로 이동하기</button>
+          </div>
+        </section>
+
+        <!-- Data plan -->
+        <section data-page="dataplan" class="hidden">
+          <div class="page-head">
+            <h1>운영 데이터 계획</h1>
+            <p>운영 데이터 계획은 검토 단계의 표시만 제공합니다. 실제 운영 자료를 만들거나 바꾸는 버튼은 비활성화되어 있습니다.</p>
+          </div>
+          <div class="grid grid-2" style="margin-bottom:16px">
+            <div class="card"><span class="badge badge-date">01</span><h3 style="margin-top:12px">기준 확인</h3><p>검토 자료 기준일 2026년 12월 24일과 운영 실시간 자료 아님 표시를 확인합니다.</p></div>
+            <div class="card"><span class="badge badge-draft">02</span><h3 style="margin-top:12px">화면 확인</h3><p>여덟 개 메뉴의 빈 상태와 비활성 버튼 규칙이 같은 방식으로 표시되는지 확인합니다.</p></div>
+            <div class="card"><span class="badge badge-warn">03</span><h3 style="margin-top:12px">사전 합의</h3><p>실행 전에 책임 범위와 확인 방법을 먼저 합의합니다. 합의 전에는 실행 버튼을 열지 않습니다.</p></div>
+            <div class="card"><span class="badge badge-ready">04</span><h3 style="margin-top:12px">실행 보류</h3><p>사전 합의가 끝난 뒤에도 이 검토 화면에서는 실행하지 않고 보류 상태로 표시합니다.</p></div>
+          </div>
+          <div class="grid grid-2" style="margin-bottom:16px">
+            <div class="card"><span class="badge badge-date">기준</span><h3 style="margin-top:12px">기준 범주</h3><p>검토 자료 기준일과 운영 실시간 자료 아님 표시를 모든 화면에 같은 방식으로 표시합니다.</p></div>
+            <div class="card"><span class="badge badge-draft">실행 제한</span><h3 style="margin-top:12px">실행 제한 범주</h3><p>지급, 승격, 회수, 등록, 게시, 중지 버튼은 모두 비활성화합니다.</p></div>
+          </div>
+          <div class="table-wrap" style="margin-bottom:16px">
+            <table aria-label="운영 데이터 계획 빈 상태 표">
+              <thead><tr><th>구분</th><th>계획 표시</th><th>현재 상태</th><th>실행</th></tr></thead>
+              <tbody>
+                <tr><td><strong>기준일 표시</strong></td><td>검토 자료 기준일 2026년 12월 24일을 모든 화면에 표시합니다.</td><td><span class="badge badge-date">표시 중</span></td><td><button class="btn btn-secondary small-btn" type="button" disabled>실행 불가</button></td></tr>
+                <tr><td><strong>빈 상태 표시</strong></td><td>자료가 없을 때는 빈 상태 문구로 표시합니다.</td><td><span class="badge badge-ready">준비 중</span></td><td><button class="btn btn-secondary small-btn" type="button" disabled>실행 불가</button></td></tr>
+                <tr><td><strong>사전 합의 기준</strong></td><td>실행 전 책임 범위와 확인 방법을 합의한 뒤에만 다음 단계로 표시합니다.</td><td><span class="badge badge-ready">준비 중</span></td><td><button class="btn btn-secondary small-btn" type="button" disabled>실행 불가</button></td></tr>
+                <tr><td><strong>실행 버튼 제한</strong></td><td>지급, 승격, 회수, 등록, 게시, 중지 버튼은 비활성화합니다.</td><td><span class="badge badge-ready">준비 중</span></td><td><button class="btn btn-secondary small-btn" type="button" disabled>실행 불가</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="empty"><strong>아직 실행할 운영 데이터 계획이 없습니다</strong><p>계획은 검토 단계이며, 운영 준비 4단계와 사전 합의 기준을 표시합니다. 이 화면에서는 실행 버튼을 제공하지 않습니다.</p></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+            <button class="btn btn-secondary" type="button" data-goto="overview">한눈에 보기로 돌아가기</button>
+            <button class="btn btn-secondary" type="button" data-goto="partners">영업 파트너 현황으로 이동하기</button>
+          </div>
+          <div class="notice notice-red" style="margin-top:16px">비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</div>
+        </section>
+
+        <p class="footer-note">기준일 2026년 12월 24일 · 운영 실시간 자료 아님 · 실제 자료 변경, 배포, 재시작은 하지 않습니다.</p>
+      </main>
+    </div>
+  </div>
+
+  <!-- Help -->
+  <div id="helpPop" class="help-pop hidden" role="dialog" aria-label="도움말">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
+      <h3>도움말</h3>
+      <button id="helpCloseBtn" class="btn btn-secondary small-btn" type="button">닫기</button>
+    </div>
+    <p>이 대시보드는 검토 자료 기준일 2026년 12월 24일 기준의 화면입니다. 운영 실시간 자료가 아닙니다.</p>
+    <ul>
+      <li>진행 로드맵만 추가, 편집, 삭제, 검색, 상태 필터(전체·대기·진행 중·막힘·완료), 백업 받기, 백업 복원을 제공합니다.</li>
+      <li>이벤트와 광고·팝업은 브라우저 내 미저장 초안 미리보기만 제공합니다.</li>
+      <li>지급, 승격, 회수, 등록, 게시, 중지 버튼은 비활성화되어 있습니다.</li>
+      <li>비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</li>
+    </ul>
+  </div>
+
+  <!-- Roadmap modal -->
+  <div id="roadmapModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="roadmapModalTitle">
+    <div class="modal">
+      <h2 id="roadmapModalTitle">진행 로드맵 추가</h2>
+      <p class="sub">브라우저 안에서만 반영됩니다. 실제 운영 자료가 아닙니다.</p>
+      <form id="roadmapForm">
+        <input id="roadmapId" type="hidden" />
+        <div class="form-grid">
+          <div class="field full"><label for="roadmapTitle">제목</label><input id="roadmapTitle" type="text" required /></div>
+          <div class="field"><label for="roadmapStatus">상태</label>
+            <select id="roadmapStatus">
+              <option value="waiting">대기</option>
+              <option value="progress">진행 중</option>
+              <option value="blocked">막힘</option>
+              <option value="done">완료</option>
+            </select>
+          </div>
+          <div class="field"><label for="roadmapOwner">담당</label><input id="roadmapOwner" type="text" /></div>
+          <div class="field"><label for="roadmapDate">기준일</label><input id="roadmapDate" type="date" value="2026-12-24" /></div>
+          <div class="field"><label for="roadmapPriority">우선순위</label>
+            <select id="roadmapPriority"><option>높음</option><option selected>보통</option><option>낮음</option></select>
+          </div>
+          <div class="field full"><label for="roadmapMemo">내용</label><textarea id="roadmapMemo" rows="4"></textarea></div>
+        </div>
+        <div class="notice notice-red" style="margin-top:6px">비밀번호, 인증값, 쿠폰 비밀번호, 카드·계좌 정보, 실회원 개인정보 입력 금지</div>
+        <div class="modal-actions">
+          <button id="roadmapCancelBtn" class="btn btn-secondary" type="button">취소</button>
+          <button class="btn btn-primary" type="submit">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+<script>
+  const MENUS = [
+    { id: "overview", label: "한눈에 보기" },
+    { id: "roadmap", label: "진행 로드맵" },
+    { id: "integration", label: "연동 현황" },
+    { id: "members", label: "회원·매장 운영" },
+    { id: "events", label: "이벤트 관리" },
+    { id: "ads", label: "광고·팝업" },
+    { id: "partners", label: "영업 파트너" },
+    { id: "dataplan", label: "운영 데이터 계획" }
+  ];
+  const STATUS_LABEL = { waiting: "대기", progress: "진행 중", blocked: "막힘", done: "완료" };
+  const STATUS_BADGE = {
+    waiting: "badge-draft",
+    progress: "badge-live",
+    blocked: "badge-warn",
+    done: "badge-date"
+  };
+
+  let roadmapItems = [
+    { id: "rm-1", title: "운영 대시보드 정책 검토", status: "progress", owner: "운영 검토 담당", date: "2026-12-24", priority: "높음", memo: "검토 자료 기준일 2026년 12월 24일 기준으로 메뉴와 버튼 규칙을 확인합니다." },
+    { id: "rm-2", title: "회원·매장 운영 화면 점검", status: "waiting", owner: "운영 담당", date: "2026-12-24", priority: "보통", memo: "사업자·매장 탭과 소비자 회원 탭의 빈 상태와 비활성 혜택 카드를 점검합니다." },
+    { id: "rm-3", title: "이벤트·광고 초안 미리보기 점검", status: "waiting", owner: "운영 담당", date: "2026-12-24", priority: "보통", memo: "미저장 초안 미리보기만 제공하며 지급, 승격, 회수, 등록, 게시, 중지 버튼은 비활성화합니다." },
+    { id: "rm-4", title: "연동 현황 구분 표 정리", status: "blocked", owner: "운영 담당", date: "2026-12-24", priority: "높음", memo: "앱 내부 기능 근거 있음과 연결 미확인을 구분해 표시하며, 연결이 확인되지 않은 항목은 실행하지 않습니다." },
+    { id: "rm-5", title: "기준일 및 배지 표시 확인", status: "done", owner: "운영 검토 담당", date: "2026-12-24", priority: "보통", memo: "검토 자료 기준일 2026년 12월 24일과 운영 실시간 자료 아님 배지를 확인했습니다." }
+  ];
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function showToast(msg){
+    const toast = $("#toast");
+    toast.textContent = msg;
+    toast.classList.remove("hidden");
+    window.clearTimeout(showToast._t);
+    showToast._t = window.setTimeout(() => toast.classList.add("hidden"), 2600);
+  }
+
+  function escapeHtml(str){
+    return String(str ?? "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+  }
+
+  function buildNav(){
+    const nav = $("#sideNav");
+    nav.innerHTML = MENUS.map((m, i) => `
+      <button type="button" data-nav="${m.id}">
+        <span>${escapeHtml(m.label)}</span>
+        ${m.id === "roadmap" ? `<span class="num" id="roadmapCountBadge">${roadmapItems.length}</span>` : `<span class="num">${i + 1}</span>`}
+      </button>
+    `).join("");
+    $$("[data-nav]", nav).forEach(btn => {
+      btn.addEventListener("click", () => goTo(btn.dataset.nav));
+    });
+  }
+
+  function currentHash(){
+    const h = (location.hash || "").replace(/^#\/?/, "");
+    return MENUS.some(m => m.id === h) ? h : "overview";
+  }
+
+  function goTo(id){
+    if (!MENUS.some(m => m.id === id)) id = "overview";
+    if (location.hash !== "#" + id) {
+      history.pushState(null, "", "#" + id);
+    }
+    renderPage(id);
+    closeDrawer();
+  }
+
+  function renderPage(id){
+    const menu = MENUS.find(m => m.id === id) || MENUS[0];
+    $("#crumbCurrent").textContent = menu.label;
+    $$("[data-page]").forEach(sec => sec.classList.toggle("hidden", sec.dataset.page !== menu.id));
+    $$("#sideNav [data-nav]").forEach(btn => {
+      const active = btn.dataset.nav === menu.id;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-current", active ? "page" : "false");
+    });
+    document.title = menu.label + " · 연동 관리 대시보드";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function closeDrawer(){
+    $("#sidebar").classList.remove("open");
+    $("#drawerOverlay").classList.remove("show");
+  }
+  function openDrawer(){
+    $("#sidebar").classList.add("open");
+    $("#drawerOverlay").classList.add("show");
+  }
+
+
+  /* Roadmap */
+  function filteredRoadmap(){
+    const q = $("#roadmapSearch").value.trim().toLowerCase();
+    const st = $("#roadmapStatusFilter").value;
+    return roadmapItems.filter(item => {
+      const hitQ = !q || (item.title + " " + item.memo + " " + item.owner).toLowerCase().includes(q);
+      const hitS = st === "all" || item.status === st;
+      return hitQ && hitS;
+    });
+  }
+
+  function roadmapCounts(){
+    return {
+      total: roadmapItems.length,
+      waiting: roadmapItems.filter(x => x.status === "waiting").length,
+      progress: roadmapItems.filter(x => x.status === "progress").length,
+      blocked: roadmapItems.filter(x => x.status === "blocked").length,
+      done: roadmapItems.filter(x => x.status === "done").length
+    };
+  }
+
+  function renderOverviewStats(){
+    const c = roadmapCounts();
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set("statRoadmapTotal", c.total);
+    set("statRoadmapProgress", c.progress);
+    set("statRoadmapWaiting", c.waiting);
+    set("statRoadmapBlocked", c.blocked);
+    set("statRoadmapDone", c.done);
+    const links = $("#overviewStatusLinks");
+    if (links){
+      const defs = [
+        { key: "waiting", label: "대기", n: c.waiting, cls: "badge-draft" },
+        { key: "progress", label: "진행 중", n: c.progress, cls: "badge-live" },
+        { key: "blocked", label: "막힘", n: c.blocked, cls: "badge-warn" },
+        { key: "done", label: "완료", n: c.done, cls: "badge-date" }
+      ];
+      links.innerHTML = defs.map(d => `<button class="btn btn-secondary small-btn" type="button" data-status-jump="${d.key}"><span class="badge ${d.cls}">${d.label} ${d.n}</span></button>`).join("");
+      $$("[data-status-jump]", links).forEach(b => b.addEventListener("click", () => {
+        $("#roadmapStatusFilter").value = b.dataset.statusJump;
+        goTo("roadmap");
+        renderRoadmap();
+      }));
+    }
+  }
+
+  function renderRoadmap(){
+    const countBadge = $("#roadmapCountBadge");
+    if (countBadge) countBadge.textContent = roadmapItems.length;
+    renderOverviewStats();
+    const wrap = $("#roadmapList");
+    const items = filteredRoadmap();
+    if (!roadmapItems.length){
+      wrap.innerHTML = `<div class="empty"><strong>진행 로드맵이 없습니다</strong><p>추가 버튼을 눌러 첫 항목을 만들어 주세요. 이 내용은 브라우저 안에서만 보관됩니다.</p></div>`;
+      return;
+    }
+    if (!items.length){
+      wrap.innerHTML = `<div class="empty"><strong>검색 결과가 없습니다</strong><p>검색어나 상태 필터를 바꾸면 다른 항목을 볼 수 있습니다.</p></div>`;
+      return;
+    }
+    wrap.innerHTML = `
+      <div class="table-wrap roadmap-wrap">
+        <table aria-label="진행 로드맵 목록">
+          <thead><tr><th>제목</th><th>상태</th><th>담당 표시</th><th>기준일</th><th>우선순위</th><th>관리</th></tr></thead>
+          <tbody>
+            ${items.map(item => `
+              <tr>
+                <td><strong>${escapeHtml(item.title)}</strong><div style="color:var(--gray-500);font-size:13px;margin-top:4px;line-height:1.55">${escapeHtml(item.memo || "")}</div></td>
+                <td><span class="badge ${STATUS_BADGE[item.status] || "badge-ready"}">${escapeHtml(STATUS_LABEL[item.status] || item.status)}</span></td>
+                <td>${escapeHtml(item.owner || "-")}</td>
+                <td>${escapeHtml(item.date || "-")}</td>
+                <td>${escapeHtml(item.priority || "-")}</td>
+                <td>
+                  <div class="row-actions">
+                    <button class="btn btn-secondary small-btn" type="button" data-rm-edit="${item.id}">편집</button>
+                    <button class="btn btn-danger small-btn" type="button" data-rm-del="${item.id}">삭제</button>
+                  </div>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+    $$("[data-rm-edit]", wrap).forEach(b => b.addEventListener("click", () => openRoadmapModal(b.dataset.rmEdit)));
+    $$("[data-rm-del]", wrap).forEach(b => b.addEventListener("click", () => deleteRoadmap(b.dataset.rmDel)));
+  }
+
+  function openRoadmapModal(id){
+    const modal = $("#roadmapModal");
+    $("#roadmapForm").reset();
+    $("#roadmapDate").value = "2026-12-24";
+    $("#roadmapId").value = "";
+    if (id){
+      const item = roadmapItems.find(x => x.id === id);
+      if (!item) return;
+      $("#roadmapModalTitle").textContent = "진행 로드맵 편집";
+      $("#roadmapId").value = item.id;
+      $("#roadmapTitle").value = item.title || "";
+      $("#roadmapStatus").value = item.status || "waiting";
+      $("#roadmapOwner").value = item.owner || "";
+      $("#roadmapDate").value = item.date || "2026-12-24";
+      $("#roadmapPriority").value = item.priority || "보통";
+      $("#roadmapMemo").value = item.memo || "";
+    } else {
+      $("#roadmapModalTitle").textContent = "진행 로드맵 추가";
+    }
+    modal.classList.remove("hidden");
+    setTimeout(() => $("#roadmapTitle").focus(), 30);
+  }
+  function closeRoadmapModal(){ $("#roadmapModal").classList.add("hidden"); }
+
+  function deleteRoadmap(id){
+    const item = roadmapItems.find(x => x.id === id);
+    if (!item) return;
+    if (!window.confirm(`"${item.title}" 항목을 삭제할까요?`)) return;
+    roadmapItems = roadmapItems.filter(x => x.id !== id);
+    renderRoadmap();
+    showToast("진행 로드맵 항목이 삭제되었습니다");
+  }
+
+  function downloadBackup(){
+    const payload = {
+      기준일: "2026년 12월 24일",
+      표시: "운영 실시간 자료 아님",
+      내보낸시각: new Date().toISOString(),
+      진행로드맵: roadmapItems
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "진행로드맵-백업-2026-12-24.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 800);
+    showToast("백업 파일을 내려받았습니다");
+  }
+
+  function restoreBackup(file){
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || ""));
+        const list = Array.isArray(data) ? data : (data["진행로드맵"] || data.items || data.roadmap || null);
+        if (!Array.isArray(list)) throw new Error("형식 오류");
+        roadmapItems = list.map((x, idx) => ({
+          id: String(x.id || ("rm-restored-" + (idx + 1))),
+          title: String(x.title || "제목 없음"),
+          status: STATUS_LABEL[x.status] ? x.status : "waiting",
+          owner: String(x.owner || ""),
+          date: String(x.date || "2026-12-24"),
+          priority: String(x.priority || "보통"),
+          memo: String(x.memo || "")
+        }));
+        $("#roadmapSearch").value = "";
+        $("#roadmapStatusFilter").value = "all";
+        renderRoadmap();
+        showToast("백업을 복원했습니다");
+      } catch(e) {
+        showToast("백업 파일을 읽지 못했습니다. 진행 로드맵 백업 파일인지 확인해 주세요");
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  /* Draft previews */
+  function bindPreview(btnId, ids, out){
+    $(btnId).addEventListener("click", () => {
+      const title = $(ids.title).value.trim();
+      const desc = $(ids.desc).value.trim();
+      $(out.title).textContent = title || "제목 없음";
+      $(out.desc).textContent = desc || "내용 없음";
+      if (out.extra) $(out.extra).textContent = $(ids.extra).value;
+      $(out.empty).classList.add("hidden");
+      $(out.body).classList.remove("hidden");
+      showToast("미저장 초안 미리보기를 표시했습니다");
+    });
+  }
+
+  function init(){
+    buildNav();
+    if (!location.hash) history.replaceState(null, "", "#" + currentHash());
+    renderPage(currentHash());
+
+    $("#mobileMenuBtn").addEventListener("click", () => {
+      const sb = $("#sidebar");
+      if (sb.classList.contains("open")) closeDrawer(); else openDrawer();
+    });
+    $("#drawerOverlay").addEventListener("click", closeDrawer);
+
+    $$("[data-goto]").forEach(b => b.addEventListener("click", () => goTo(b.dataset.goto)));
+
+
+    $("#helpBtn").addEventListener("click", () => $("#helpPop").classList.toggle("hidden"));
+    $("#helpCloseBtn").addEventListener("click", () => $("#helpPop").classList.add("hidden"));
+    document.addEventListener("click", (e) => {
+      const pop = $("#helpPop");
+      if (!pop.classList.contains("hidden") && !pop.contains(e.target) && e.target !== $("#helpBtn")) pop.classList.add("hidden");
+    });
+
+    // Member tabs, business list and consumer list
+    const businessMinorByMajor = {
+      "식당·맛집": ["한식", "중식", "일식", "양식", "고기", "치킨", "피자", "분식", "주점", "반찬", "기타"],
+      "카페·디저트": ["카페", "베이커리", "디저트", "떡집", "아이스크림·빙수", "음료", "기타"],
+      "골프": ["스크린골프", "골프연습장", "골프레슨", "골프장 부킹", "기타"],
+      "운동·헬스": ["헬스 회원관리", "필라테스", "요가", "테니스", "수영", "크로스핏·복싱", "개인 레슨", "기타"],
+      "뷰티·미용": ["미용실", "네일", "피부관리실", "마사지", "속눈썹", "왁싱", "바버샵", "기타"],
+      "생활·편의": ["세탁소", "빨래방", "옷수선", "청소", "반려동물", "안경", "학원", "세차", "카센터·정비", "인테리어·열쇠", "기타"],
+      "병원·약국": ["피부과", "성형외과", "치과", "안과", "정형외과", "내과", "한의원", "동네 약국", "이비인후과", "산부인과", "소아과", "동물병원", "기타"],
+      "주류/유흥": ["호프/맥주펍", "이자카야", "요리주점/포차", "바·와인", "감성주점/유흥"],
+      "숙박": ["호텔/리조트", "모텔", "펜션/풀빌라", "게스트하우스", "캠핑/글램핑"]
+    };
+    const businessMembers = [
+      { id: "business-1", name: "사업자 회원 1", ageGroup: "young", age: "만 27세", gender: "여성", phone: "010-****-1011", region: "서울", major: "식당·맛집", minor: "한식" },
+      { id: "business-2", name: "사업자 회원 2", ageGroup: "adult30", age: "만 36세", gender: "남성", phone: "010-****-2022", region: "경기", major: "카페·디저트", minor: "베이커리" },
+      { id: "business-3", name: "사업자 회원 3", ageGroup: "adult40", age: "만 45세", gender: "여성", phone: "010-****-3033", region: "부산", major: "뷰티·미용", minor: "미용실" },
+      { id: "business-4", name: "사업자 회원 4", ageGroup: "adult30", age: "만 33세", gender: "남성", phone: "010-****-4044", region: "서울", major: "운동·헬스", minor: "헬스 회원관리" },
+      { id: "business-5", name: "사업자 회원 5", ageGroup: "adult50", age: "만 58세", gender: "남성", phone: "010-****-5055", region: "대구", major: "생활·편의", minor: "세차" },
+      { id: "business-6", name: "사업자 회원 6", ageGroup: "adult40", age: "만 48세", gender: "여성", phone: "010-****-6066", region: "인천", major: "병원·약국", minor: "피부과" },
+      { id: "business-7", name: "사업자 회원 7", ageGroup: "young", age: "만 25세", gender: "남성", phone: "010-****-7077", region: "광주", major: "골프", minor: "스크린골프" },
+      { id: "business-8", name: "사업자 회원 8", ageGroup: "adult50", age: "만 61세", gender: "여성", phone: "010-****-8088", region: "경기", major: "식당·맛집", minor: "중식" }
+    ];
+    function syncBusinessMinor(){
+      const major = $("#businessMajor").value;
+      const select = $("#businessMinor");
+      const current = select.value;
+      const minors = major === "all" ? [] : (businessMinorByMajor[major] || []);
+      select.innerHTML = "<option value=\"all\">전체 소분류</option>" + minors.map((name) => "<option>" + escapeHtml(name) + "</option>").join("");
+      if (current && current !== "all" && minors.includes(current)) select.value = current;
+    }
+    const selectedBusinessIds = new Set();
+    const selectedConsumerIds = new Set();
+    let filteredBusinessMembers = businessMembers.slice();
+    let filteredConsumerMembers = [];
+    const parseAmountWon = (value) => {
+      const digits = String(value || "").replace(/[^0-9]/g, "");
+      return digits ? Number(digits) : 0;
+    };
+    const formatWon = (value) => Math.round(value || 0).toLocaleString("ko-KR") + "원";
+    const membershipLabel = (value) => String(value || "").includes("포함") ? "정회원 승급 포함" : "정회원 승급 제외";
+    function syncSelectionPreviews(){
+      const amount = parseAmountWon($("#eventAmount") ? $("#eventAmount").value : "");
+      const amountText = amount > 0 ? formatWon(amount) : "입력 없음";
+      const membership = membershipLabel($("#eventMembership") ? $("#eventMembership").value : "정회원 부여 포함");
+      const businessSelected = businessMembers.filter(m => selectedBusinessIds.has(m.id));
+      const consumerSelected = consumerMembers.filter(m => selectedConsumerIds.has(m.id));
+      const businessStatus = $("#businessSelectStatus");
+      if (businessStatus) businessStatus.textContent = "선택한 사업자 회원 " + businessSelected.length + "명입니다. 현재 걸러 본 " + filteredBusinessMembers.length + "명 중 " + filteredBusinessMembers.filter(m => selectedBusinessIds.has(m.id)).length + "명을 선택했습니다.";
+      const consumerStatus = $("#consumerSelectStatus");
+      if (consumerStatus) consumerStatus.textContent = "선택한 소비자 회원 " + consumerSelected.length + "명입니다. 현재 걸러 본 " + filteredConsumerMembers.length + "명 중 " + filteredConsumerMembers.filter(m => selectedConsumerIds.has(m.id)).length + "명을 선택했습니다.";
+      const businessAll = $("#businessSelectAll");
+      if (businessAll) {
+        const visibleIds = filteredBusinessMembers.map(m => m.id);
+        const checkedCount = visibleIds.filter(id => selectedBusinessIds.has(id)).length;
+        businessAll.checked = visibleIds.length > 0 && checkedCount === visibleIds.length;
+        businessAll.indeterminate = checkedCount > 0 && checkedCount < visibleIds.length;
+      }
+      const consumerAll = $("#consumerSelectAll");
+      if (consumerAll) {
+        const visibleIds = filteredConsumerMembers.map(m => m.id);
+        const checkedCount = visibleIds.filter(id => selectedConsumerIds.has(id)).length;
+        consumerAll.checked = visibleIds.length > 0 && checkedCount === visibleIds.length;
+        consumerAll.indeterminate = checkedCount > 0 && checkedCount < visibleIds.length;
+      }
+      const setPreview = (prefix, selected) => {
+        const empty = $("#" + prefix + "PreviewEmpty");
+        const body = $("#" + prefix + "PreviewBody");
+        if (!empty || !body) return;
+        const has = selected.length > 0;
+        empty.classList.toggle("hidden", has);
+        body.classList.toggle("hidden", !has);
+        if (!has) return;
+        const countEl = $("#pv" + prefix.charAt(0).toUpperCase() + prefix.slice(1) + "SelectedCount");
+        if (countEl) countEl.textContent = selected.length + "명";
+        const membershipEl = $("#pv" + prefix.charAt(0).toUpperCase() + prefix.slice(1) + "Membership");
+        if (membershipEl) membershipEl.textContent = membership;
+        const eachEl = $("#pv" + prefix.charAt(0).toUpperCase() + prefix.slice(1) + "AmountEach");
+        if (eachEl) eachEl.textContent = amountText;
+        const totalEl = $("#pv" + prefix.charAt(0).toUpperCase() + prefix.slice(1) + "AmountTotal");
+        if (totalEl) totalEl.textContent = formatWon(amount * selected.length);
+        const namesEl = $("#pv" + prefix.charAt(0).toUpperCase() + prefix.slice(1) + "SelectedNames");
+        if (namesEl) namesEl.textContent = "선택한 회원: " + selected.map(m => m.name).join(", ");
+      };
+      setPreview("business", businessSelected);
+      setPreview("consumer", consumerSelected);
+      renderEventTargets();
+    }
+    function renderEventTargets(){
+      const body = $("#eventTargetBody");
+      if (!body) return;
+      const target = $("#eventTarget") ? $("#eventTarget").value : "전체 선택";
+      const rows = [];
+      if (target !== "소비자 회원") filteredBusinessMembers.forEach(m => rows.push({ kind: "business", member: m, kindLabel: "사업자 회원", detail: m.major + " · " + m.minor }));
+      if (target !== "사업자 회원") filteredConsumerMembers.forEach(m => rows.push({ kind: "consumer", member: m, kindLabel: "소비자 회원", detail: m.status }));
+      body.innerHTML = rows.map(r => {
+        const checked = r.kind === "business" ? selectedBusinessIds.has(r.member.id) : selectedConsumerIds.has(r.member.id);
+        return "<tr><td><input type=\"checkbox\" data-event-select=\"" + r.kind + "\" data-member-id=\"" + escapeHtml(r.member.id) + "\"" + (checked ? " checked" : "") + " aria-label=\"" + escapeHtml(r.member.name) + " 선택\" /></td><td><strong>" + escapeHtml(r.member.name) + "</strong></td><td>" + escapeHtml(r.kindLabel) + "</td><td>" + escapeHtml(r.member.age) + "</td><td>" + escapeHtml(r.member.gender) + "</td><td>" + escapeHtml(r.member.region) + "</td><td>" + escapeHtml(r.detail) + "</td></tr>";
+      }).join("");
+      const empty = $("#eventTargetEmpty");
+      if (empty) empty.classList.toggle("hidden", rows.length > 0);
+      const visibleAll = $("#eventSelectAllVisible");
+      if (visibleAll) {
+        const total = rows.length;
+        const checkedCount = rows.filter(r => r.kind === "business" ? selectedBusinessIds.has(r.member.id) : selectedConsumerIds.has(r.member.id)).length;
+        visibleAll.checked = total > 0 && checkedCount === total;
+        visibleAll.indeterminate = checkedCount > 0 && checkedCount < total;
+      }
+      const businessAll = $("#eventSelectBusinessAll");
+      if (businessAll) {
+        const ids = filteredBusinessMembers.map(m => m.id);
+        const checkedCount = ids.filter(id => selectedBusinessIds.has(id)).length;
+        businessAll.checked = ids.length > 0 && checkedCount === ids.length;
+        businessAll.indeterminate = checkedCount > 0 && checkedCount < ids.length;
+      }
+      const consumerAll = $("#eventSelectConsumerAll");
+      if (consumerAll) {
+        const ids = filteredConsumerMembers.map(m => m.id);
+        const checkedCount = ids.filter(id => selectedConsumerIds.has(id)).length;
+        consumerAll.checked = ids.length > 0 && checkedCount === ids.length;
+        consumerAll.indeterminate = checkedCount > 0 && checkedCount < ids.length;
+      }
+      const businessSelected = businessMembers.filter(m => selectedBusinessIds.has(m.id));
+      const consumerSelected = consumerMembers.filter(m => selectedConsumerIds.has(m.id));
+      const amount = parseAmountWon($("#eventAmount") ? $("#eventAmount").value : "");
+      const membership = membershipLabel($("#eventMembership") ? $("#eventMembership").value : "정회원 부여 포함");
+      const totalSelected = businessSelected.length + consumerSelected.length;
+      const status = $("#eventSelectStatus");
+      if (status) status.textContent = "선택한 회원 " + totalSelected + "명입니다. 사업자 회원 " + businessSelected.length + "명, 소비자 회원 " + consumerSelected.length + "명을 선택했습니다.";
+      const batchCount = $("#pvEventBatchCount");
+      if (batchCount) batchCount.textContent = totalSelected + "명";
+      const batchMembership = $("#pvEventBatchMembership");
+      if (batchMembership) batchMembership.textContent = membership;
+      const batchEach = $("#pvEventBatchEach");
+      if (batchEach) batchEach.textContent = amount > 0 ? formatWon(amount) : "입력 없음";
+      const batchTotal = $("#pvEventBatchTotal");
+      if (batchTotal) batchTotal.textContent = formatWon(amount * totalSelected);
+      const individualBody = $("#eventIndividualBody");
+      const individualEmpty = $("#eventIndividualEmpty");
+      const individualList = $("#eventIndividualListBody");
+      const individualRows = businessSelected.map(m => ({ member: m, kindLabel: "사업자 회원" })).concat(consumerSelected.map(m => ({ member: m, kindLabel: "소비자 회원" })));
+      if (individualBody && individualEmpty && individualList) {
+        const has = individualRows.length > 0;
+        individualEmpty.classList.toggle("hidden", has);
+        individualBody.classList.toggle("hidden", !has);
+        individualList.innerHTML = individualRows.map(r => "<tr><td><strong>" + escapeHtml(r.member.name) + "</strong></td><td>" + escapeHtml(r.kindLabel) + "</td><td>" + escapeHtml(membership) + "</td><td>" + (amount > 0 ? formatWon(amount) : "입력 없음") + "</td></tr>").join("");
+      }
+    }
+    function renderBusinessList(){
+      const gender = $("#businessGender").value;
+      const ageGroup = $("#businessAge").value;
+      const region = $("#businessRegion").value;
+      const major = $("#businessMajor").value;
+      const minor = $("#businessMinor").value;
+      filteredBusinessMembers = businessMembers.filter(m =>
+        (gender === "all" || m.gender === gender) &&
+        (ageGroup === "all" || m.ageGroup === ageGroup) &&
+        (region === "all" || m.region === region) &&
+        (major === "all" || m.major === major) &&
+        (minor === "all" || m.minor === minor)
+      );
+      const filtered = filteredBusinessMembers;
+      $("#businessListBody").innerHTML = filtered.map(m =>
+        "<tr><td><input type=\"checkbox\" data-business-select data-member-id=\"" + escapeHtml(m.id) + "\"" + (selectedBusinessIds.has(m.id) ? " checked" : "") + " aria-label=\"" + escapeHtml(m.name) + " 선택\" /></td><td><strong>" + escapeHtml(m.name) + "</strong></td><td>" + escapeHtml(m.age) + "</td><td>" + escapeHtml(m.gender) + "</td><td>" + escapeHtml(m.phone) + "</td><td>" + escapeHtml(m.region) + "</td><td>" + escapeHtml(m.major) + "</td><td>" + escapeHtml(m.minor) + "</td></tr>"
+      ).join("");
+      $("#businessEmpty").classList.toggle("hidden", filtered.length > 0);
+      const text = "전체 " + businessMembers.length + "명 중 " + filtered.length + "명을 표시합니다.";
+      $("#businessFilterStatus").textContent = text;
+      const overviewCount = $("#overviewBusinessCount");
+      if (overviewCount) overviewCount.textContent = text;
+      $$("[data-business-select]").forEach(box => {
+        box.addEventListener("change", () => {
+          if (box.checked) selectedBusinessIds.add(box.dataset.memberId); else selectedBusinessIds.delete(box.dataset.memberId);
+          syncSelectionPreviews();
+          renderBusinessList();
+        });
+      });
+      syncSelectionPreviews();
+    }
+    syncBusinessMinor();
+    ["businessGender", "businessAge", "businessRegion", "businessMinor"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("change", renderBusinessList);
+      field.addEventListener("input", renderBusinessList);
+    });
+    $("#businessMajor").addEventListener("change", () => { syncBusinessMinor(); renderBusinessList(); });
+    $("#businessSelectAll").addEventListener("change", (e) => {
+      const checked = e.target.checked;
+      filteredBusinessMembers.forEach(m => { if (checked) selectedBusinessIds.add(m.id); else selectedBusinessIds.delete(m.id); });
+      renderBusinessList();
+    });
+    renderBusinessList();
+    const consumerMembers = [
+      { id: "consumer-1", name: "소비자 회원 1", ageGroup: "teen", age: "만 17세", gender: "여성", phone: "010-****-1101", region: "서울", status: "미성년 회원" },
+      { id: "consumer-2", name: "소비자 회원 2", ageGroup: "young", age: "만 24세", gender: "남성", phone: "010-****-2202", region: "경기", status: "일반회원" },
+      { id: "consumer-3", name: "소비자 회원 3", ageGroup: "young", age: "만 28세", gender: "여성", phone: "010-****-3303", region: "서울", status: "정회원" },
+      { id: "consumer-4", name: "소비자 회원 4", ageGroup: "adult30", age: "만 35세", gender: "남성", phone: "010-****-4404", region: "인천", status: "정회원" },
+      { id: "consumer-5", name: "소비자 회원 5", ageGroup: "adult40", age: "만 44세", gender: "여성", phone: "010-****-5505", region: "부산", status: "일반회원" },
+      { id: "consumer-6", name: "소비자 회원 6", ageGroup: "adult40", age: "만 49세", gender: "남성", phone: "010-****-6606", region: "대구", status: "본인확인 미완료" },
+      { id: "consumer-7", name: "소비자 회원 7", ageGroup: "adult50", age: "만 56세", gender: "여성", phone: "010-****-7707", region: "광주", status: "정회원" },
+      { id: "consumer-8", name: "소비자 회원 8", ageGroup: "adult50", age: "만 62세", gender: "남성", phone: "010-****-8808", region: "경기", status: "일반회원" }
+    ];
+    const consumerBadge = (status) => status === "정회원" ? "badge-live" : (status === "미성년 회원" ? "badge-warn" : (status === "본인확인 미완료" ? "badge-ready" : "badge-draft"));
+    function renderConsumerList(){
+      const gender = $("#consumerGender").value;
+      const ageGroup = $("#consumerAge").value;
+      const region = $("#consumerRegion").value;
+      filteredConsumerMembers = consumerMembers.filter(m =>
+        (gender === "all" || m.gender === gender) &&
+        (ageGroup === "all" || m.ageGroup === ageGroup) &&
+        (region === "all" || m.region === region)
+      );
+      const filtered = filteredConsumerMembers;
+      $("#consumerListBody").innerHTML = filtered.map(m =>
+        "<tr><td><input type=\"checkbox\" data-consumer-select data-member-id=\"" + escapeHtml(m.id) + "\"" + (selectedConsumerIds.has(m.id) ? " checked" : "") + " aria-label=\"" + escapeHtml(m.name) + " 선택\" /></td><td><strong>" + escapeHtml(m.name) + "</strong></td><td>" + escapeHtml(m.age) + "</td><td>" + escapeHtml(m.gender) + "</td><td>" + escapeHtml(m.phone) + "</td><td>" + escapeHtml(m.region) + "</td><td><span class=\"badge " + consumerBadge(m.status) + "\">" + escapeHtml(m.status) + "</span></td></tr>"
+      ).join("");
+      $("#consumerEmpty").classList.toggle("hidden", filtered.length > 0);
+      const text = "전체 " + consumerMembers.length + "명 중 " + filtered.length + "명을 표시합니다.";
+      $("#consumerFilterStatus").textContent = text;
+      const overviewCount = $("#overviewConsumerCount");
+      if (overviewCount) overviewCount.textContent = text;
+      $$("[data-consumer-select]").forEach(box => {
+        box.addEventListener("change", () => {
+          if (box.checked) selectedConsumerIds.add(box.dataset.memberId); else selectedConsumerIds.delete(box.dataset.memberId);
+          syncSelectionPreviews();
+          renderConsumerList();
+        });
+      });
+      syncSelectionPreviews();
+    }
+    ["consumerGender", "consumerAge", "consumerRegion"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("change", renderConsumerList);
+      field.addEventListener("input", renderConsumerList);
+    });
+    $("#consumerSelectAll").addEventListener("change", (e) => {
+      const checked = e.target.checked;
+      filteredConsumerMembers.forEach(m => { if (checked) selectedConsumerIds.add(m.id); else selectedConsumerIds.delete(m.id); });
+      renderConsumerList();
+    });
+    renderConsumerList();
+    const eventTargetBodyEl = $("#eventTargetBody");
+    if (eventTargetBodyEl) {
+      eventTargetBodyEl.addEventListener("change", (e) => {
+        const box = e.target.closest("[data-event-select]");
+        if (!box) return;
+        if (box.dataset.eventSelect === "business") {
+          if (box.checked) selectedBusinessIds.add(box.dataset.memberId); else selectedBusinessIds.delete(box.dataset.memberId);
+          renderBusinessList();
+        } else {
+          if (box.checked) selectedConsumerIds.add(box.dataset.memberId); else selectedConsumerIds.delete(box.dataset.memberId);
+          renderConsumerList();
+        }
+        syncSelectionPreviews();
+      });
+    }
+    const bindEventSelectAll = (id, kind) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        const checked = el.checked;
+        if (kind === "business") filteredBusinessMembers.forEach(m => { if (checked) selectedBusinessIds.add(m.id); else selectedBusinessIds.delete(m.id); });
+        if (kind === "consumer") filteredConsumerMembers.forEach(m => { if (checked) selectedConsumerIds.add(m.id); else selectedConsumerIds.delete(m.id); });
+        if (kind === "visible") {
+          const target = $("#eventTarget") ? $("#eventTarget").value : "전체 선택";
+          if (target !== "소비자 회원") filteredBusinessMembers.forEach(m => { if (checked) selectedBusinessIds.add(m.id); else selectedBusinessIds.delete(m.id); });
+          if (target !== "사업자 회원") filteredConsumerMembers.forEach(m => { if (checked) selectedConsumerIds.add(m.id); else selectedConsumerIds.delete(m.id); });
+        }
+        renderBusinessList();
+        renderConsumerList();
+        syncSelectionPreviews();
+      });
+    };
+    bindEventSelectAll("eventSelectBusinessAll", "business");
+    bindEventSelectAll("eventSelectConsumerAll", "consumer");
+    bindEventSelectAll("eventSelectAllVisible", "visible");
+    function syncMemberTabSummary(key){
+      const label = key === "consumer" ? "소비자 회원 탭" : "사업자·매장 탭";
+      const tabEl = $("#overviewMemberTab");
+      const badgeEl = $("#overviewMemberTabBadge");
+      if (tabEl) tabEl.textContent = label;
+      if (badgeEl) badgeEl.textContent = label;
+    }
+    $$("[data-member-tab]").forEach(tab => {
+      tab.addEventListener("click", () => {
+        const key = tab.dataset.memberTab;
+        $$("[data-member-tab]").forEach(t => {
+          const on = t === tab;
+          t.classList.toggle("active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        $$("[data-member-panel]").forEach(p => p.classList.toggle("hidden", p.dataset.memberPanel !== key));
+        const statusEl = $("#memberTabStatus");
+        if (statusEl) statusEl.textContent = key === "business"
+          ? "지금은 사업자·매장 탭을 보고 있습니다. 소비자 회원 탭을 누르면 소비자 회원 화면으로 바로 바뀝니다."
+          : "지금은 소비자 회원 탭을 보고 있습니다. 사업자·매장 탭을 누르면 사업자 회원과 매장 화면으로 바로 바뀝니다.";
+        syncMemberTabSummary(key);
+      });
+    });
+    syncMemberTabSummary("business");
+
+    // Roadmap events
+    $("#roadmapAddBtn").addEventListener("click", () => openRoadmapModal(null));
+    $("#roadmapCancelBtn").addEventListener("click", closeRoadmapModal);
+    $("#roadmapModal").addEventListener("click", (e) => { if (e.target === e.currentTarget) closeRoadmapModal(); });
+    $("#roadmapSearch").addEventListener("input", renderRoadmap);
+    $("#roadmapStatusFilter").addEventListener("change", renderRoadmap);
+    $("#roadmapBackupBtn").addEventListener("click", downloadBackup);
+    $("#roadmapRestoreInput").addEventListener("change", (e) => {
+      restoreBackup(e.target.files && e.target.files[0]);
+      e.target.value = "";
+    });
+    $("#roadmapForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const id = $("#roadmapId").value;
+      const data = {
+        title: $("#roadmapTitle").value.trim(),
+        status: $("#roadmapStatus").value,
+        owner: $("#roadmapOwner").value.trim(),
+        date: $("#roadmapDate").value || "2026-12-24",
+        priority: $("#roadmapPriority").value,
+        memo: $("#roadmapMemo").value.trim()
+      };
+      if (!data.title){ showToast("제목을 입력해 주세요"); return; }
+      if (id){
+        roadmapItems = roadmapItems.map(x => x.id === id ? { ...x, ...data } : x);
+        showToast("진행 로드맵 항목이 수정되었습니다");
+      } else {
+        roadmapItems.unshift({ id: "rm-" + Date.now(), ...data });
+        showToast("진행 로드맵 항목이 추가되었습니다");
+      }
+      closeRoadmapModal();
+      renderRoadmap();
+    });
+
+    bindPreview("#eventPreviewBtn",
+      { title: "#eventTitle", desc: "#eventDesc", extra: "#eventWhen" },
+      { title: "#pvEventTitle", desc: "#pvEventDesc", extra: "#pvEventWhen", empty: "#eventPreviewEmpty", body: "#eventPreviewBody" });
+    const formatEventDate = (value) => {
+      const parts = String(value || "").split("-");
+      return parts.length === 3 ? parts[0] + "년 " + Number(parts[1]) + "월 " + Number(parts[2]) + "일" : (value || "입력 없음");
+    };
+    const eventMinorByMajor = {
+      "식당·맛집": ["한식", "중식", "일식", "양식", "고기", "치킨", "피자", "분식", "주점", "반찬", "기타"],
+      "카페·디저트": ["카페", "베이커리", "디저트", "떡집", "아이스크림·빙수", "음료", "기타"],
+      "골프": ["스크린골프", "골프연습장", "골프레슨", "골프장 부킹", "기타"],
+      "운동·헬스": ["헬스 회원관리", "필라테스", "요가", "테니스", "수영", "크로스핏·복싱", "개인 레슨", "기타"],
+      "뷰티·미용": ["미용실", "네일", "피부관리실", "마사지", "속눈썹", "왁싱", "바버샵", "기타"],
+      "생활·편의": ["세탁소", "빨래방", "옷수선", "청소", "반려동물", "안경", "학원", "세차", "카센터·정비", "인테리어·열쇠", "기타"],
+      "병원·약국": ["피부과", "성형외과", "치과", "안과", "정형외과", "내과", "한의원", "동네 약국", "이비인후과", "산부인과", "소아과", "동물병원", "기타"],
+      "주류/유흥": ["호프/맥주펍", "이자카야", "요리주점/포차", "바·와인", "감성주점/유흥"],
+      "숙박": ["호텔/리조트", "모텔", "펜션/풀빌라", "게스트하우스", "캠핑/글램핑"]
+    };
+    const syncEventMinor = () => {
+      const major = $("#eventMajor").value;
+      const minors = eventMinorByMajor[major] || [];
+      const current = $("#eventMinor").value;
+      $("#eventMinor").innerHTML = minors.map((name) => "<option>" + name + "</option>").join("");
+      if (minors.includes(current)) $("#eventMinor").value = current;
+    };
+    const updateEventPreview = () => {
+      const target = $("#eventTarget").value;
+      const start = $("#eventStart").value;
+      const end = $("#eventEnd").value;
+      const region = $("#eventRegion").value.trim();
+      const amount = $("#eventAmount").value.trim();
+      $("#pvEventTarget").textContent = target;
+      $("#pvEventPeriod").textContent = (start && end) ? (formatEventDate(start) + "부터 " + formatEventDate(end) + "까지") : ((start || end) ? formatEventDate(start || end) : "입력 없음");
+      $("#pvEventRegion").textContent = region || "입력 없음";
+      $("#pvEventMajor").textContent = $("#eventMajor").value;
+      $("#pvEventMinor").textContent = $("#eventMinor").value;
+      $("#pvEventMembership").textContent = $("#eventMembership").value;
+      $("#pvEventAmount").textContent = amount ? (amount.endsWith("원") ? amount : amount + "원") : "입력 없음";
+      $("#eventPreviewEmpty").classList.add("hidden");
+      $("#eventPreviewBody").classList.remove("hidden");
+      syncSelectionPreviews();
+    };
+    syncEventMinor();
+    ["eventTarget", "eventStart", "eventEnd", "eventRegion", "eventMajor", "eventMinor", "eventMembership", "eventAmount"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("input", updateEventPreview);
+      field.addEventListener("change", updateEventPreview);
+    });
+    $("#eventMajor").addEventListener("change", () => { syncEventMinor(); updateEventPreview(); });
+    $("#eventPreviewBtn").addEventListener("click", updateEventPreview);
+    const updateAdPreview = () => {
+      $("#pvAdTitle").textContent = $("#adTitle").value.trim() || "제목 없음";
+      $("#pvAdDesc").textContent = $("#adDesc").value.trim() || "내용 없음";
+      $("#pvAdPlace").textContent = $("#adPlace").value;
+      $("#adPreviewEmpty").classList.add("hidden");
+      $("#adPreviewBody").classList.remove("hidden");
+    };
+    ["adTitle", "adDesc", "adPlace"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("input", updateAdPreview);
+      field.addEventListener("change", updateAdPreview);
+    });
+    $("#adPreviewBtn").addEventListener("click", () => { updateAdPreview(); showToast("미저장 초안 미리보기를 표시했습니다"); });
+    const formatMoney = (value) => Math.round(value).toLocaleString("ko-KR") + "원";
+    const partnerRecords = {
+      partner1: { name: "영업 파트너 1", type: "사업자 회원", region: "서울", category: "식당·맛집", businessJoined: 12, consumerJoined: 4, payments: 10 },
+      partner2: { name: "영업 파트너 2", type: "소비자 회원", region: "경기", category: "카페·디저트", businessJoined: 3, consumerJoined: 18, payments: 7 },
+      partner3: { name: "영업 파트너 3", type: "사업자 회원", region: "부산", category: "뷰티·미용", businessJoined: 9, consumerJoined: 2, payments: 15 }
+    };
+    const currentPartner = () => partnerRecords[$("#partnerSelect").value] || partnerRecords.partner1;
+    const joinedText = (record, target) => (target === "사업자용" ? "사업자용 가입 " + record.businessJoined + "건" : "소비자용 가입 " + record.consumerJoined + "건");
+    const updatePartnerLink = () => {
+      const record = currentPartner();
+      const target = $("#partnerTarget").value;
+      const channel = $("#partnerChannel").value;
+      $("#partnerCardName").textContent = record.name;
+      $("#partnerCardType").textContent = record.type;
+      $("#partnerCardRegion").textContent = record.region;
+      $("#partnerCardCategory").textContent = record.category;
+      $("#partnerCardJoined").textContent = joinedText(record, target);
+      $("#partnerCardPayments").textContent = record.payments + "건";
+      $("#pvPartnerName").textContent = record.name;
+      $("#pvPartnerTarget").textContent = target;
+      $("#pvPartnerChannel").textContent = channel;
+      $("#pvPartnerList").textContent = joinedText(record, target);
+      $("#pvPartnerCreateName").textContent = record.name;
+      $("#pvPartnerCreateTarget").textContent = target;
+      $("#pvPartnerCreateChannel").textContent = channel;
+      $("#pvPartnerCreateJoined").textContent = joinedText(record, target);
+      $("#partnerLinkEmpty").classList.add("hidden");
+      $("#partnerLinkBody").classList.remove("hidden");
+      $("#partnerOwner").value = record.type;
+      $("#partnerRoute").value = target + " 고유 링크";
+      $("#partnerPayments").value = record.payments;
+      updatePartnerCommission();
+    };
+    ["partnerSelect", "partnerTarget", "partnerChannel"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("input", updatePartnerLink);
+      field.addEventListener("change", updatePartnerLink);
+    });
+    $("#partnerLinkBtn").addEventListener("click", () => { updatePartnerLink(); showToast("선택한 파트너 링크를 생성했습니다"); });
+    const updatePartnerCommission = () => {
+      const count = Math.max(0, Number($("#partnerPayments").value || 0));
+      const gross = count * 10000 * 0.2;
+      const tax = gross * 0.033;
+      const net = gross - tax;
+      $("#pvPartnerOwner").textContent = $("#partnerOwner").value;
+      $("#pvPartnerRoute").textContent = $("#partnerRoute").value;
+      $("#pvPartnerCount").textContent = count.toLocaleString("ko-KR") + "건";
+      $("#pvPartnerGross").textContent = formatMoney(gross);
+      $("#pvPartnerTax").textContent = formatMoney(tax);
+      $("#pvPartnerNet").textContent = formatMoney(net);
+    };
+    ["partnerOwner", "partnerRoute", "partnerPayments"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("input", updatePartnerCommission);
+      field.addEventListener("change", updatePartnerCommission);
+    });
+    updatePartnerCommission();
+    const partnerBundles = [];
+    const partnerPerformance = {
+      partner1: {
+        all: { visits: 1840, bannerClicks: 612, installs: 428, joins: 286, payments: 214 },
+        week: { visits: 312, bannerClicks: 104, installs: 76, joins: 52, payments: 38 },
+        month: { visits: 924, bannerClicks: 318, installs: 219, joins: 148, payments: 112 },
+        quarter: { visits: 1420, bannerClicks: 486, installs: 338, joins: 226, payments: 171 }
+      },
+      partner2: {
+        all: { visits: 1325, bannerClicks: 448, installs: 301, joins: 205, payments: 142 },
+        week: { visits: 226, bannerClicks: 79, installs: 54, joins: 36, payments: 24 },
+        month: { visits: 668, bannerClicks: 231, installs: 158, joins: 109, payments: 76 },
+        quarter: { visits: 1012, bannerClicks: 352, installs: 241, joins: 164, payments: 114 }
+      },
+      partner3: {
+        all: { visits: 2210, bannerClicks: 805, installs: 556, joins: 371, payments: 268 },
+        week: { visits: 398, bannerClicks: 141, installs: 99, joins: 68, payments: 49 },
+        month: { visits: 1136, bannerClicks: 402, installs: 281, joins: 189, payments: 138 },
+        quarter: { visits: 1764, bannerClicks: 628, installs: 439, joins: 294, payments: 214 }
+      }
+    };
+    const partnerCodeById = { partner1: "파트너 고유 1001", partner2: "파트너 고유 1002", partner3: "파트너 고유 1003" };
+    const partnerInviteById = { partner1: "전용 초대 연결 표시 1001", partner2: "전용 초대 연결 표시 1002", partner3: "전용 초대 연결 표시 1003" };
+    const renderPartnerBundles = () => {
+      const body = $("#partnerBundleBody");
+      if (!body) return;
+      body.innerHTML = partnerBundles.map(item => "<tr><td><strong>" + escapeHtml(item.name) + "</strong></td><td>" + escapeHtml(item.code) + "</td><td>" + escapeHtml(item.invite) + "</td><td>" + escapeHtml(item.target) + "</td><td>" + escapeHtml(item.channel) + "</td><td>" + escapeHtml(item.joinedText) + "</td><td>" + escapeHtml(item.paymentsText) + "</td><td><span class=\"badge badge-live\">미리보기 생성됨</span></td></tr>").join("");
+      const empty = $("#partnerBundleEmpty");
+      if (empty) empty.classList.toggle("hidden", partnerBundles.length > 0);
+    };
+    const createPartnerBundle = () => {
+      const record = currentPartner();
+      const key = $("#partnerSelect").value;
+      const target = $("#partnerTarget").value;
+      const channel = $("#partnerChannel").value;
+      const code = partnerCodeById[key] || "파트너 고유 1001";
+      const invite = partnerInviteById[key] || "전용 초대 연결 표시 1001";
+      const existingIndex = partnerBundles.findIndex(item => item.partnerId === key && item.target === target && item.channel === channel);
+      const item = { partnerId: key, name: record.name, code, invite, target, channel, joinedText: joinedText(record, target), paymentsText: record.payments + "건" };
+      if (existingIndex >= 0) partnerBundles[existingIndex] = item; else partnerBundles.push(item);
+      $("#pvPartnerBundleName").textContent = record.name;
+      $("#pvPartnerCode").textContent = code;
+      $("#pvPartnerInviteLink").textContent = invite;
+      renderPartnerBundles();
+      renderPartnerCompare();
+    };
+    const renderPartnerCompare = () => {
+      const body = $("#partnerCompareBody");
+      if (!body) return;
+      const period = $("#partnerPeriod") ? $("#partnerPeriod").value : "all";
+      const targetFilter = $("#partnerCompareTarget") ? $("#partnerCompareTarget").value : "all";
+      const periodLabel = period === "week" ? "최근 7일" : (period === "month" ? "최근 30일" : (period === "quarter" ? "최근 90일" : "전체 기간"));
+      const rows = Object.keys(partnerRecords).map(key => {
+        const record = partnerRecords[key];
+        const base = partnerPerformance[key][period] || partnerPerformance[key].all;
+        const joins = targetFilter === "사업자용" ? record.businessJoined : (targetFilter === "소비자용" ? record.consumerJoined : record.businessJoined + record.consumerJoined);
+        const visits = targetFilter === "all" ? base.visits : Math.round(base.visits * (targetFilter === "사업자용" ? 0.58 : 0.42));
+        const bannerClicks = targetFilter === "all" ? base.bannerClicks : Math.round(base.bannerClicks * (targetFilter === "사업자용" ? 0.58 : 0.42));
+        const installs = targetFilter === "all" ? base.installs : Math.round(base.installs * (targetFilter === "사업자용" ? 0.58 : 0.42));
+        const payments = targetFilter === "all" ? base.payments : Math.round(base.payments * (targetFilter === "사업자용" ? 0.58 : 0.42));
+        const gross = payments * 10000 * 0.2;
+        const net = gross - (gross * 0.033);
+        return { key, record, visits, bannerClicks, installs, joins, payments, net };
+      });
+      body.innerHTML = rows.map(row => "<tr><td><strong>" + escapeHtml(row.record.name) + "</strong></td><td>" + escapeHtml(partnerCodeById[row.key]) + "</td><td>" + row.visits.toLocaleString("ko-KR") + "</td><td>" + row.bannerClicks.toLocaleString("ko-KR") + "</td><td>" + row.installs.toLocaleString("ko-KR") + "</td><td>" + row.joins.toLocaleString("ko-KR") + "건</td><td>" + row.payments.toLocaleString("ko-KR") + "건</td><td><strong>" + formatMoney(row.net) + "</strong></td><td>초대 연결 유입 + 고유 번호 직접 입력 합산</td></tr>").join("");
+      const empty = $("#partnerCompareEmpty");
+      if (empty) empty.classList.toggle("hidden", rows.length > 0);
+      const status = $("#partnerCompareStatus");
+      if (status) status.textContent = periodLabel + " 기준으로 파트너 " + rows.length + "명을 비교합니다. 초대 연결 유입과 고유 번호 직접 입력 기록을 합산했습니다.";
+    };
+    const partnerBundleBtn = $("#partnerBundleBtn");
+    if (partnerBundleBtn) partnerBundleBtn.addEventListener("click", () => { createPartnerBundle(); showToast("고유 번호와 전용 초대 연결을 생성했습니다"); });
+    ["partnerPeriod", "partnerCompareTarget"].forEach((id) => {
+      const field = document.getElementById(id);
+      if (!field) return;
+      field.addEventListener("input", renderPartnerCompare);
+      field.addEventListener("change", renderPartnerCompare);
+    });
+    const syncPartnerBundleSummary = () => {
+      const record = currentPartner();
+      const bundle = partnerBundles.find(item => item.partnerId === $("#partnerSelect").value && item.target === $("#partnerTarget").value);
+      $("#pvPartnerBundleName").textContent = record.name;
+      $("#pvPartnerCode").textContent = bundle ? bundle.code : "미생성";
+      $("#pvPartnerInviteLink").textContent = bundle ? bundle.invite : "미생성";
+    };
+    ["partnerSelect", "partnerTarget", "partnerChannel"].forEach((id) => {
+      const field = document.getElementById(id);
+      field.addEventListener("input", syncPartnerBundleSummary);
+      field.addEventListener("change", syncPartnerBundleSummary);
+    });
+    renderPartnerBundles();
+    renderPartnerCompare();
+    syncPartnerBundleSummary();
+
+    window.addEventListener("hashchange", () => {
+      renderPage(currentHash());
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape"){ closeDrawer(); $("#helpPop").classList.add("hidden"); closeRoadmapModal(); }
+    });
+
+    renderRoadmap();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+</script>
+</body>
+</html>
