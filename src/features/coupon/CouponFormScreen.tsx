@@ -513,7 +513,7 @@ export function CouponFormScreen({
       idempotencyKey: isEdit ? undefined : attempt.current(),
     };
     try {
-      if (isEdit && initial) await extApi.updateCampaign(initial.id, payload);
+      if (isEdit && initial) await extApi.updateCampaign(initial.id, payload, initial.storePublicId);
       else await extApi.createCampaign(payload);
       attempt.reset();
       onSaved();

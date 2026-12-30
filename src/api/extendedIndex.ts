@@ -1,13 +1,12 @@
 import { API_MODE } from '../config';
 import type { ExtendedApi } from './extendedApi';
+import { HttpExtendedApi } from './httpExtendedApi';
 import { MockExtendedApi } from './mockExtendedApi';
 
 /**
  * 확장 API 선택.
- * 현재는 Mock만 구현되어 있습니다. 실서버 연동 시 HttpExtendedApi를 만들고
- * 여기서 API_MODE에 따라 분기합니다 (화면 코드는 변경 없음).
+ * HTTP 모드는 계약 초안에 명시된 경로만 사용하며, 기본 API_MODE는 config.ts에 유지합니다.
  */
 export function createExtendedApi(): ExtendedApi {
-  void API_MODE;
-  return new MockExtendedApi();
+  return API_MODE === 'http' ? new HttpExtendedApi() : new MockExtendedApi();
 }

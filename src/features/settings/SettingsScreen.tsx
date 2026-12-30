@@ -488,7 +488,7 @@ export function SettingsScreen() {
       ? m.permissions.filter((p) => p !== perm)
       : [...m.permissions, perm];
     extApi
-      .updateMemberPermissions(m.id, next)
+      .updateMemberPermissions(m.id, next, m.storePublicId)
       .then((updated) => setMembers((prev) => prev.map((x) => (x.id === m.id ? updated : x))))
       .catch(() => setNotice({ title: '처리 실패', message: '권한 저장에 실패했습니다.' }));
   }
@@ -498,7 +498,7 @@ export function SettingsScreen() {
     setRemoveBusy(true);
     setRemoveError(null);
     try {
-      await extApi.removeMember(m.id);
+      await extApi.removeMember(m.id, m.storePublicId);
       setMembers((prev) => prev.filter((x) => x.id !== m.id));
       setRemoveTarget(null);
       setNotice({ title: '삭제 완료', message: '구성원이 삭제되었습니다.' });

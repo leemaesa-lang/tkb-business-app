@@ -99,7 +99,7 @@ export function CouponListScreen({
     if (busyId) return;
     setBusyId(c.id);
     try {
-      const updated = await extApi.updateCampaign(c.id, { status: v ? 'ACTIVE' : 'OFF' });
+      const updated = await extApi.updateCampaign(c.id, { status: v ? 'ACTIVE' : 'OFF' }, c.storePublicId);
       setCampaigns((prev) => prev.map((x) => (x.id === c.id ? updated : x)));
     } catch (e) {
       setNotice({ title: '처리 실패', message: e instanceof ApiError ? e.message : '상태 변경에 실패했습니다.' });
@@ -113,7 +113,7 @@ export function CouponListScreen({
     setBusyId(c.id);
     setActionError(null);
     try {
-      const updated = await extApi.updateCampaign(c.id, { status: 'ENDED', archived: true });
+      const updated = await extApi.updateCampaign(c.id, { status: 'ENDED', archived: true }, c.storePublicId);
       setCampaigns((prev) => prev.map((x) => (x.id === c.id ? updated : x)));
       setConfirmEndTarget(null);
       setNotice({ title: '종료 완료', message: '쿠폰이 종료되었습니다. 보관함에서 확인할 수 있습니다.' });
@@ -129,7 +129,7 @@ export function CouponListScreen({
     setBusyId(c.id);
     setActionError(null);
     try {
-      await extApi.deleteCampaign(c.id);
+      await extApi.deleteCampaign(c.id, c.storePublicId);
       setTemplates((prev) => prev.filter((x) => x.id !== c.id));
       setCampaigns((prev) => prev.filter((x) => x.id !== c.id));
       setConfirmDeleteTarget(null);
@@ -145,7 +145,7 @@ export function CouponListScreen({
     if (busyId) return;
     setBusyId(c.id);
     try {
-      const created = await extApi.copyCampaignToDraft(c.id);
+      const created = await extApi.copyCampaignToDraft(c.id, c.storePublicId);
       setCampaigns((prev) => [created, ...prev]);
       setSub(couponTabKey(created.kind));
       setNotice({ title: '복사 완료', message: '새 초안이 만들어졌습니다. 수정해서 새 쿠폰으로 발행할 수 있습니다.' });

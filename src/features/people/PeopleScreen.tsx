@@ -97,7 +97,7 @@ export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => voi
     if (busyId || deletingId) return;
     setBusyId(a.id);
     try {
-      const updated = await extApi.updateApplicantStatus(a.id, status);
+      const updated = await extApi.updateApplicantStatus(a.id, status, a.storePublicId ?? selectedStore?.storePublicId);
       setApplicants((prev) => prev.map((x) => (x.id === a.id ? updated : x)));
       if (status === 'SELECTED' && a.kind === 'EXPERIENCE') {
         setNotice({ title: '체험단 선정 완료', message: '지원자가 처리 완료 내역으로 이동했고, 홈 예약 목록에 선정 방문 예약이 추가되었습니다. 이 변화는 미리보기 목업 안에서만 확인됩니다.' });
@@ -117,7 +117,7 @@ export function PeopleScreen({ onOpenChat }: { onOpenChat: (a: Applicant) => voi
     if (busyId || deletingId) return;
     setDeletingId(a.id);
     try {
-      await extApi.deleteApplicant(a.id);
+      await extApi.deleteApplicant(a.id, a.storePublicId ?? selectedStore?.storePublicId);
       // 미리보기 삭제 연출: 알림을 먼저 보여 주고 카드가 축소된 뒤 목록에서 제거합니다.
       setNotice({ title: '삭제 완료', message: '지원 기록이 삭제되었습니다. 연결된 미리보기 예약도 함께 제거되었습니다.' });
       await new Promise<void>((r) => setTimeout(r, 180));

@@ -88,7 +88,7 @@ export function HomeScreen({ onOpenChat }: { onOpenChat: (reservation: Reservati
     if (busyId) return;
     setBusyId(r.id);
     try {
-      const updated = await extApi.updateReservationStatus(r.id, to);
+      const updated = await extApi.updateReservationStatus(r.id, to, r.storePublicId ?? selectedStore?.storePublicId);
       setReservations((prev) => prev.map((x) => (x.id === r.id ? updated : x)));
     } catch (e) {
       setNotice({ title: '처리 실패', message: e instanceof ApiError ? e.message : `${label} 처리에 실패했습니다.` });

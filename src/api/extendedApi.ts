@@ -18,28 +18,27 @@ import type {
 
 /**
  * 확장 명세(홈·쿠폰캠페인·알바&체험단·정산/지갑·설정) API 계약.
- * 실서버 연동 전에는 Mock 구현으로 동작합니다.
- * 체험단 지원자와 알바 지원자는 쿠폰 메뉴의 체험단 쿠폰·알바 공고와
- * 같은 캠페인 기록에 연결되어 목록·상태가 함께 갱신됩니다.
+ * Mock 구현과 계약 초안 기반 HTTP 구현이 있습니다. 서버 미확정 경로는 HTTP 구현에서 차단합니다.
+ * 체험단·알바의 로컬 결합 동작은 Mock 구현 전용이며 서버 관계를 보증하지 않습니다.
  */
 export interface ExtendedApi {
   /* 홈/예약 */
   listReservations(storePublicId: string): Promise<Reservation[]>;
-  updateReservationStatus(id: string, status: ReservationStatus): Promise<Reservation>;
+  updateReservationStatus(id: string, status: ReservationStatus, storePublicId?: string, idempotencyKey?: string): Promise<Reservation>;
   /* 쿠폰 캠페인 */
   listCampaigns(storePublicId: string): Promise<CouponCampaign[]>;
   createCampaign(input: Partial<CouponCampaign>): Promise<CouponCampaign>;
-  updateCampaign(id: string, patch: Partial<CouponCampaign>): Promise<CouponCampaign>;
-  deleteCampaign(id: string): Promise<void>;
-  copyCampaignToDraft(id: string): Promise<CouponCampaign>;
+  updateCampaign(id: string, patch: Partial<CouponCampaign>, storePublicId?: string, idempotencyKey?: string): Promise<CouponCampaign>;
+  deleteCampaign(id: string, storePublicId?: string, idempotencyKey?: string): Promise<void>;
+  copyCampaignToDraft(id: string, storePublicId?: string, idempotencyKey?: string): Promise<CouponCampaign>;
   listTemplates(storePublicId: string): Promise<CouponCampaign[]>;
   /** 쿠폰 사용 완료 기록: 사용 수·남은 수량과 지갑 수수료를 함께 반영 */
   recordCouponUse(campaignId: string): Promise<CouponCampaign>;
   /* 알바&체험단 */
   applicantsLinked: boolean;
   listApplicants(storePublicId: string, kind?: ApplicantKind): Promise<Applicant[]>;
-  updateApplicantStatus(id: string, status: Applicant['status']): Promise<Applicant>;
-  deleteApplicant(id: string): Promise<void>;
+  updateApplicantStatus(id: string, status: Applicant['status'], storePublicId?: string, idempotencyKey?: string): Promise<Applicant>;
+  deleteApplicant(id: string, storePublicId?: string, idempotencyKey?: string): Promise<void>;
   /* 정산/지갑 */
   getWalletSummary(storePublicId: string): Promise<WalletSummary>;
   listAdSpend(storePublicId: string, monthKey: string): Promise<AdSpendEntry[]>;
@@ -51,13 +50,13 @@ export interface ExtendedApi {
   listNotifications(): Promise<AppNotification[]>;
   markNotificationRead(id: string): Promise<void>;
   getStoreProfile(storePublicId: string): Promise<StoreProfile>;
-  updateStoreProfile(storePublicId: string, patch: Partial<StoreProfile>): Promise<StoreProfile>;
-  createStore(input: Partial<StoreProfile>): Promise<StoreProfile>;
+  updateStoreProfile(storePublicId: string, patch: Partial<StoreProfile>, idempotencyKey?: string): Promise<StoreProfile>;
+  createStore(input: Partial<StoreProfile>, idempotencyKey?: string): Promise<StoreProfile>;
   listMembers(storePublicId: string): Promise<Member[]>;
-  addMember(m: Omit<Member, 'id'>): Promise<Member>;
-  updateMemberPermissions(id: string, permissions: string[]): Promise<Member>;
-  removeMember(id: string): Promise<void>;
-  changeCouponPin(storePublicId: string, currentPin: string, newPin: string): Promise<void>;
+  addMember(m: Omit<Member, 'id'>, idempotencyKey?: string): Promise<Member>;
+  updateMemberPermissions(id: string, permissions: string[], storePublicId?: string, idempotencyKey?: string): Promise<Member>;
+  removeMember(id: string, storePublicId?: string, idempotencyKey?: string): Promise<void>;
+  changeCouponPin(storePublicId: string, currentPin: string, newPin: string, idempotencyKey?: string): Promise<void>;
   /** 매장 식별 번호 카드: 매장 PIN 설정 여부와 파트너 고유 번호 */
   getStoreIdentifiers(storePublicId: string): Promise<StoreIdentifiers>;
   /** 매장 공용 PIN 설정 여부 (삭제·초기화 기능 없음) */
@@ -67,6 +66,6 @@ export interface ExtendedApi {
   registerDepositCard(issuer: string): Promise<DepositCard>;
   setDefaultDepositCard(id: string): Promise<DepositCard[]>;
   removeDepositCard(id: string): Promise<DepositCard[]>;
-  createInquiry(input: { type: string; title: string; body: string; photoCount: number }): Promise<Inquiry>;
+  createInquiry(input: { type: string; title: string; body: string; photoCount: number }, idempotencyKey?: string): Promise<Inquiry>;
   listInquiries(): Promise<Inquiry[]>;
 }
