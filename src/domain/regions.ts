@@ -392,3 +392,61 @@ export function hasOfficialRegionCode(code: string | null | undefined): boolean 
   }
   return cachedCodes.has(c);
 }
+
+function nodeForRegionPath(path: string): RegionNode | undefined {
+  let siblings = REGION_TREE;
+  let current: RegionNode | undefined;
+  for (const token of path.trim().split(/\s+/).filter(Boolean)) {
+    current = siblings.find((node) => node.name === token);
+    if (!current) return undefined;
+    siblings = current.children ?? [];
+  }
+  return current;
+}
+
+/** 선택된 전국·구 전체·말단 지역을 API 계약의 중복 없는 10자리 코드 배열로 변환합니다. */
+export function regionCodesForSelection(selected: string[]): string[] {
+  if (!Array.isArray(selected) || selected.length === 0) {
+    throw new TypeError('대상 지역을 한 곳 이상 선택해 주세요.');
+  }
+  if (selected.includes(NATIONWIDE) && selected.length !== 1) {
+    throw new TypeError('전국 전체와 다른 지역은 함께 선택할 수 없습니다.');
+  }
+
+  const coverageCodes = (node: RegionNode, parentPath = ''): { label: string; code?: string }[] => {
+    const path = parentPath ? `${parentPath} ${node.name}` : node.name;
+    const children = node.children ?? [];
+    if (children.length === 0) return [{ label: path, code: node.code }];
+    return children.flatMap((child) => coverageCodes(child, path));
+  };
+  if (selected.includes(NATIONWIDE)) {
+    const missingCoverage = REGION_TREE.filter((node) => {
+      const codes = coverageCodes(node);
+      return codes.length === 0 || codes.some(({ code }) => !code || !hasOfficialRegionCode(code));
+    });
+    if (missingCoverage.length > 0) {
+      throw new TypeError(`전국 범위를 공식 코드로 온전히 만들 수 없습니다: ${missingCoverage.map((node) => node.name).join(', ')}`);
+    }
+  }
+  const paths = selected.includes(NATIONWIDE)
+    ? REGION_TREE.flatMap((node) => coverageCodes(node))
+    : selected.flatMap((region) => {
+        const path = isDistrictWhole(region) ? region.slice(0, -3).trim() : region;
+        const node = nodeForRegionPath(path);
+        if (!node) return [{ label: region, code: undefined }];
+        const tokens = path.split(/\s+/).filter(Boolean);
+        return coverageCodes(node, tokens.slice(0, -1).join(' '));
+      });
+
+  const codes = paths.map(({ label, code }) => {
+    if (!code || !hasOfficialRegionCode(code)) {
+      throw new TypeError(`공식 지역 코드를 확인할 수 없습니다: ${label}`);
+    }
+    return code;
+  });
+  const uniqueCodes = [...new Set(codes)].sort();
+  if (uniqueCodes.length > 4000) {
+    throw new TypeError('선택한 지역 코드가 허용 범위 4,000개를 초과합니다.');
+  }
+  return uniqueCodes;
+}

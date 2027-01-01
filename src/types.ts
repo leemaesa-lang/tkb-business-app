@@ -46,6 +46,7 @@ export interface CouponCreateInput {
   expiresAt: string;
   issuedCount: number;
   rulesJson: Record<string, unknown> | unknown[];
+  targetRegionCodes: string[];
 }
 /** 청구 DTO — 개인정보 미노출 4필드 */
 export interface CouponClaim { claimPublicId: string; status: string; claimedAt: string; redeemedAt: string | null; }

@@ -23,7 +23,9 @@ import {
 } from '../../ui/components';
 import { COLORS } from '../../ui/theme';
 import { COUPON_KIND_LABELS, couponTabKey, isCouponOperable } from '../../domain/couponPolicy';
+import { regionCodesForSelection } from '../../domain/regions';
 import type { Coupon, CouponCampaign, CouponKind, MerchantCampaignDto } from '../../types';
+import { CouponTargetRegionPicker } from './CouponTargetRegionPicker';
 
 type SubTab = 'issued' | 'experience' | 'job' | 'archive';
 
@@ -84,6 +86,7 @@ export function CouponListScreen({
   const [legacyTitle, setLegacyTitle] = useState('');
   const [couponDiscountValue, setCouponDiscountValue] = useState('500');
   const [couponIssuedCount, setCouponIssuedCount] = useState('100');
+  const [legacyTargetRegions, setLegacyTargetRegions] = useState<string[]>([]);
   const [couponExpiresAt, setCouponExpiresAt] = useState(() => {
     const date = new Date();
     date.setDate(date.getDate() + 30);
@@ -146,6 +149,7 @@ export function CouponListScreen({
     setHttpActionError(null);
     try {
       if (!selectedStore || !api.createCoupon) throw new Error('매장 쿠폰 생성 API를 사용할 수 없습니다.');
+      const targetRegionCodes = regionCodesForSelection(legacyTargetRegions);
       const discountValue = Number(couponDiscountValue);
       const issuedCount = Number(couponIssuedCount);
       if (!Number.isInteger(discountValue) || discountValue < 1 || !Number.isInteger(issuedCount) || issuedCount < 1 ||
@@ -157,14 +161,16 @@ export function CouponListScreen({
         expiresAt: `${couponExpiresAt}T23:59:59+09:00`,
         issuedCount,
         rulesJson: {},
+        targetRegionCodes,
       });
       setLegacyTitle('');
       setCouponDiscountValue('500');
       setCouponIssuedCount('100');
+      setLegacyTargetRegions([]);
       await loadHttpData();
       setNotice({ title: '쿠폰 초안 생성', message: '쿠폰 초안을 만들었습니다.' });
     } catch (e) {
-      setHttpActionError(e instanceof ApiError ? e.message : '쿠폰 생성에 실패했습니다.');
+      setHttpActionError(e instanceof ApiError || e instanceof TypeError ? e.message : '쿠폰 생성에 실패했습니다.');
     } finally {
       setBusyId(null);
     }
@@ -409,10 +415,14 @@ export function CouponListScreen({
           <AppTextInput value={couponDiscountValue} onChangeText={setCouponDiscountValue} keyboardType="number-pad" accessibilityLabel="할인 금액" />
           <AppTextInput value={couponIssuedCount} onChangeText={setCouponIssuedCount} keyboardType="number-pad" accessibilityLabel="발행 수량" />
           <AppTextInput value={couponExpiresAt} onChangeText={setCouponExpiresAt} accessibilityLabel="만료일 YYYY-MM-DD" />
+          <View style={{ marginTop: 8, marginBottom: 12 }}>
+            <Text style={{ color: COLORS.text, fontSize: 14, fontWeight: '700' as const, marginBottom: 6 }}>대상 지역</Text>
+            <CouponTargetRegionPicker value={legacyTargetRegions} onChange={setLegacyTargetRegions} disabled={!!busyId} />
+          </View>
           <SecondaryButton
             title={busyId === 'legacy:create' ? '처리 중…' : '쿠폰 초안 만들기'}
             onPress={() => void createLegacyCoupon()}
-            disabled={!selectedStore || !api.createCoupon || !legacyTitle.trim() || legacyTitle.trim().length > 120 || !!busyId}
+            disabled={!selectedStore || !api.createCoupon || !legacyTitle.trim() || legacyTitle.trim().length > 120 || !legacyTargetRegions.length || !!busyId}
           />
         </Card>
 

@@ -298,6 +298,48 @@ describe('Business API contract v1.1', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('쿠폰 생성 요청에 선택한 targetRegionCodes를 포함하고 무효 코드는 전송 전 거부', async () => {
+    const store = new MemoryTokenStore();
+    await store.saveTokens('access-region');
+    const fetchFn = vi.fn(async () => new Response(JSON.stringify({
+      couponPublicId: 'coupon-region-1',
+      storePublicId: 'store-1',
+      title: '지역 쿠폰',
+      status: 'draft',
+      discountType: 'AMOUNT',
+      discountValue: 500,
+      expiresAt: '2027-02-01T23:59:59+09:00',
+      issuedCount: 20,
+      claimedCount: 0,
+    }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchFn as unknown as typeof fetch);
+    try {
+      const { HttpBusinessApi } = await import('../src/api/httpBusinessApi');
+      const api = new HttpBusinessApi(store, 'https://biz.tkb.ai.kr');
+      const input = {
+        title: '지역 쿠폰',
+        discountType: 'AMOUNT',
+        discountValue: 500,
+        expiresAt: '2027-02-01T23:59:59+09:00',
+        issuedCount: 20,
+        rulesJson: {},
+        targetRegionCodes: ['1168010100', '1144012200'],
+      };
+      await expect(api.createCoupon('store-1', input)).resolves.toMatchObject({ couponPublicId: 'coupon-region-1' });
+      const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('https://biz.tkb.ai.kr/api/v1/business/stores/store-1/coupons');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(String(init.body))).toEqual(input);
+      await expect(api.createCoupon('store-1', { ...input, targetRegionCodes: ['bad-code'] })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.createCoupon('store-1', { ...input, targetRegionCodes: ['1168010100', '1168010100'] })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.createCoupon('store-1', { ...input, targetRegionCodes: ['9999999999'] })).rejects.toBeInstanceOf(TypeError);
+      await expect(api.createCoupon('store-1', { ...input, targetRegionCodes: Array(4001).fill('1168010100') })).rejects.toBeInstanceOf(TypeError);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('MockBusinessApi', () => {

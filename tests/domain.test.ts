@@ -41,6 +41,7 @@ import {
   leafLabel,
   removeRegion,
   regionChipLabel,
+  regionCodesForSelection,
   regionSummary,
   resolveDefaultRegion,
   resolveRegionFromSelection,
@@ -340,6 +341,22 @@ describe('regions', () => {
     expect(regionSummary(['서울특별시 강남구 역삼1동'])).toBe('서울특별시 강남구 역삼1동');
     expect(regionSummary(['서울특별시 강남구 전체'])).toBe('서울특별시 강남구 전체');
     expect(regionSummary(['서울특별시 강남구 역삼1동', '서울특별시 마포구 합정동', '경기도 수원시 영통구 영통동'])).toBe('서울특별시 강남구 역삼1동, 서울특별시 마포구 합정동 외 1곳');
+  });
+
+  it('선택한 동·구 전체를 공식 10자리 코드 배열로 변환', () => {
+    expect(regionCodesForSelection(['서울특별시 강남구 역삼동'])).toEqual(['1168010100']);
+    const gangnamCodes = regionCodesForSelection(['서울특별시 강남구 전체']);
+    expect(gangnamCodes).toContain('1168010100');
+    expect(gangnamCodes).toContain('1168010300');
+    expect(gangnamCodes).not.toContain('1168000000');
+    expect(gangnamCodes.length).toBeGreaterThan(1);
+    expect(() => regionCodesForSelection([NATIONWIDE])).toThrow(/전국 범위를 공식 코드로 온전히/);
+  });
+
+  it('빈 지역·미매핑 지역·전국 혼합 선택은 거부', () => {
+    expect(() => regionCodesForSelection([])).toThrow(TypeError);
+    expect(() => regionCodesForSelection(['서울특별시 강남구 없는동'])).toThrow(/공식 지역 코드/);
+    expect(() => regionCodesForSelection([NATIONWIDE, '서울특별시 강남구 역삼동'])).toThrow(/함께 선택/);
   });
 });
 

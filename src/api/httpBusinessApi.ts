@@ -15,9 +15,23 @@ import type {
 import { ApiError } from './errors';
 import { parseBusinessLogin, parseClaims, parseCoupons, parseLedger, parseRedeemResult, parseStores } from './parsers';
 import { tokenStore as defaultTokenStore, type TokenStore } from './tokenStore';
+import { hasOfficialRegionCode } from '../domain/regions';
 
 function enc(v: string): string {
   return encodeURIComponent(v);
+}
+
+function validateTargetRegionCodes(codes: unknown): asserts codes is string[] {
+  if (!Array.isArray(codes) || codes.length === 0 || codes.length > 4000) {
+    throw new TypeError('targetRegionCodes must contain 1 to 4000 official region codes');
+  }
+  const seen = new Set<string>();
+  for (const code of codes) {
+    if (typeof code !== 'string' || !/^[0-9]{10}$/.test(code) || !hasOfficialRegionCode(code) || seen.has(code)) {
+      throw new TypeError('targetRegionCodes must contain unique official 10-digit region codes');
+    }
+    seen.add(code);
+  }
 }
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
@@ -100,6 +114,7 @@ export class HttpBusinessApi implements BusinessApi {
   }
 
   async createCoupon(storePublicId: string, input: CouponCreateInput) {
+    validateTargetRegionCodes(input.targetRegionCodes);
     const raw = asRecord(await this.client.request<unknown>(
       `/api/v1/business/stores/${enc(storePublicId)}/coupons`, { method: 'POST', body: input },
     ), 'coupon creation');
