@@ -2,6 +2,7 @@ import type {
   BusinessRedemptionConfirmInput,
   BusinessRedemptionConfirmResponse,
   Coupon,
+  CouponCreateInput,
   CouponClaim,
   LedgerEntry,
   LegacyBusinessCoupon,
@@ -27,6 +28,12 @@ export interface BusinessApi {
   listStores(): Promise<Store[]>;
   /** 특정 매장의 쿠폰 목록 */
   listCoupons(storePublicId: string): Promise<Coupon[]>;
+  /** 특정 매장에 초안 쿠폰 생성 */
+  createCoupon?(storePublicId: string, input: CouponCreateInput): Promise<Coupon>;
+  /** 초안 쿠폰 게시 */
+  publishCoupon?(storePublicId: string, couponPublicId: string, idempotencyKey: string): Promise<{ couponPublicId: string; status: string }>;
+  /** 매장 공통 PIN을 서버에서 salted PBKDF2 해시로 저장 */
+  setCouponPin?(storePublicId: string, pin: string): Promise<void>;
 
   /** QA 서버의 실제 legacy 계약: GET /api/coupons */
   listLegacyCoupons(): Promise<LegacyBusinessCoupon[]>;

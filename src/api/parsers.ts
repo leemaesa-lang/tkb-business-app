@@ -33,13 +33,14 @@ export function parseTokenPair(v: unknown): TokenPair {
 
 export function parseBusinessLogin(v: unknown): TokenPair {
   const r = asRecord(v);
-  const accessToken = str(r.access_token);
-  const tokenType = str(r.token_type);
-  const expiresInSeconds = num(r.expires_in);
+  const accessToken = str(r.accessToken ?? r.access_token);
+  const tokenType = str(r.tokenType ?? r.token_type, 'Bearer');
+  const expiresInSeconds = num(r.expiresInSeconds ?? r.expires_in);
   if (!accessToken || tokenType !== 'Bearer' || expiresInSeconds === undefined || expiresInSeconds <= 0) {
     throw new TypeError('Invalid business login response');
   }
-  return { accessToken, tokenType, expiresInSeconds };
+  const refreshToken = optStr(r.refreshToken ?? r.refresh_token);
+  return { accessToken, tokenType, expiresInSeconds, ...(refreshToken ? { refreshToken } : {}) };
 }
 
 export function parseStore(v: unknown): Store {

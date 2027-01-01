@@ -23,7 +23,7 @@ import {
 } from '../../ui/components';
 import { COLORS } from '../../ui/theme';
 import { COUPON_KIND_LABELS, couponTabKey, isCouponOperable } from '../../domain/couponPolicy';
-import type { CouponCampaign, CouponKind, LegacyBusinessCoupon, MerchantCampaignDto } from '../../types';
+import type { Coupon, CouponCampaign, CouponKind, MerchantCampaignDto } from '../../types';
 
 type SubTab = 'issued' | 'experience' | 'job' | 'archive';
 
@@ -47,6 +47,7 @@ const CREATE_KIND: Record<SubTab, CouponKind> = {
   job: 'JOB',
   archive: 'DISCOUNT',
 };
+const publishKeys = new Map<string, string>();
 
 function statusLabel(c: CouponCampaign): string {
   if (c.status === 'ACTIVE') return '진행 중';
@@ -75,12 +76,19 @@ export function CouponListScreen({
   const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<CouponCampaign | null>(null);
   const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [legacyCoupons, setLegacyCoupons] = useState<LegacyBusinessCoupon[]>([]);
+  const [businessCoupons, setBusinessCoupons] = useState<Coupon[]>([]);
   const [httpLoading, setHttpLoading] = useState(true);
   const [legacyError, setLegacyError] = useState<string | null>(null);
   const [merchantCampaigns, setMerchantCampaigns] = useState<MerchantCampaignDto[]>([]);
   const [merchantCampaignError, setMerchantCampaignError] = useState<string | null>(null);
   const [legacyTitle, setLegacyTitle] = useState('');
+  const [couponDiscountValue, setCouponDiscountValue] = useState('500');
+  const [couponIssuedCount, setCouponIssuedCount] = useState('100');
+  const [couponExpiresAt, setCouponExpiresAt] = useState(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + 30);
+    return date.toISOString().slice(0, 10);
+  });
   const [campaignTitle, setCampaignTitle] = useState('');
   const [campaignBody, setCampaignBody] = useState('');
   const [editingCampaign, setEditingCampaign] = useState<MerchantCampaignDto | null>(null);
@@ -93,16 +101,17 @@ export function CouponListScreen({
     setHttpLoading(true);
     setLegacyError(null);
     setMerchantCampaignError(null);
-    const legacyTask = api.listLegacyCoupons()
-      .then(setLegacyCoupons)
-      .catch((e) => setLegacyError(e instanceof ApiError ? e.message : '쿠폰 목록을 불러오지 못했습니다.'));
+    const couponsTask = selectedStore
+      ? api.listCoupons(selectedStore.storePublicId).then(setBusinessCoupons)
+        .catch((e) => setLegacyError(e instanceof ApiError ? e.message : '쿠폰 목록을 불러오지 못했습니다.'))
+      : Promise.resolve(setLegacyError('매장을 선택해 주세요.'));
     const campaignTask = merchantApi
       ? merchantApi.listMerchantCampaigns().then(setMerchantCampaigns)
         .catch((e) => setMerchantCampaignError(e instanceof ApiError ? e.message : '캠페인 목록을 불러오지 못했습니다.'))
       : Promise.resolve(setMerchantCampaignError('캠페인 API를 사용할 수 없습니다.'));
-    await Promise.all([legacyTask, campaignTask]);
+    await Promise.all([couponsTask, campaignTask]);
     setHttpLoading(false);
-  }, [api, merchantApi]);
+  }, [api, merchantApi, selectedStore]);
 
   const load = useCallback(async () => {
     if (API_MODE === 'http') {
@@ -136,10 +145,24 @@ export function CouponListScreen({
     setBusyId('legacy:create');
     setHttpActionError(null);
     try {
-      await api.createLegacyCoupon(title);
+      if (!selectedStore || !api.createCoupon) throw new Error('매장 쿠폰 생성 API를 사용할 수 없습니다.');
+      const discountValue = Number(couponDiscountValue);
+      const issuedCount = Number(couponIssuedCount);
+      if (!Number.isInteger(discountValue) || discountValue < 1 || !Number.isInteger(issuedCount) || issuedCount < 1 ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(couponExpiresAt)) throw new TypeError('할인 금액, 발행 수량, 만료일을 확인해 주세요.');
+      await api.createCoupon(selectedStore.storePublicId, {
+        title,
+        discountType: 'AMOUNT',
+        discountValue,
+        expiresAt: `${couponExpiresAt}T23:59:59+09:00`,
+        issuedCount,
+        rulesJson: {},
+      });
       setLegacyTitle('');
+      setCouponDiscountValue('500');
+      setCouponIssuedCount('100');
       await loadHttpData();
-      setNotice({ title: '쿠폰 초안 생성', message: '제목으로 쿠폰 초안을 만들었습니다.' });
+      setNotice({ title: '쿠폰 초안 생성', message: '쿠폰 초안을 만들었습니다.' });
     } catch (e) {
       setHttpActionError(e instanceof ApiError ? e.message : '쿠폰 생성에 실패했습니다.');
     } finally {
@@ -147,12 +170,16 @@ export function CouponListScreen({
     }
   }
 
-  async function publishLegacyCoupon(coupon: LegacyBusinessCoupon) {
+  async function publishLegacyCoupon(coupon: Coupon) {
     if (busyId) return;
-    setBusyId(`legacy:${coupon.id}`);
+    if (!selectedStore || !api.publishCoupon) return;
+    setBusyId(`legacy:${coupon.couponPublicId}`);
     setHttpActionError(null);
     try {
-      await api.publishLegacyCoupon(coupon.id);
+      const key = publishKeys.get(coupon.couponPublicId) ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      publishKeys.set(coupon.couponPublicId, key);
+      await api.publishCoupon(selectedStore.storePublicId, coupon.couponPublicId, key);
+      publishKeys.delete(coupon.couponPublicId);
       await loadHttpData();
       setNotice({ title: '게시 완료', message: '쿠폰을 게시했습니다.' });
     } catch (e) {
@@ -368,41 +395,41 @@ export function CouponListScreen({
   if (API_MODE === 'http') {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: COLORS.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        <ScreenTitle title="쿠폰" subtitle="쿠폰과 별도 캠페인을 각각 관리하세요." />
+        <ScreenTitle title="쿠폰" subtitle="발행 쿠폰과 별도 캠페인을 관리합니다." />
         {httpActionError ? <Text style={{ color: COLORS.danger, fontSize: 13, marginTop: 8 }}>{httpActionError}</Text> : null}
 
         <Card style={{ marginTop: 12 }}>
           <Text style={{ color: COLORS.text, fontSize: 18, fontWeight: '800' as const }}>쿠폰</Text>
-          <Text style={{ color: COLORS.sub, fontSize: 13, lineHeight: 19, marginTop: 4, marginBottom: 12 }}>
-            제목만으로 쿠폰 초안을 만들고 게시할 수 있습니다.
-          </Text>
           <AppTextInput
             value={legacyTitle}
             onChangeText={setLegacyTitle}
             maxLength={120}
             accessibilityLabel="쿠폰 제목"
           />
+          <AppTextInput value={couponDiscountValue} onChangeText={setCouponDiscountValue} keyboardType="number-pad" accessibilityLabel="할인 금액" />
+          <AppTextInput value={couponIssuedCount} onChangeText={setCouponIssuedCount} keyboardType="number-pad" accessibilityLabel="발행 수량" />
+          <AppTextInput value={couponExpiresAt} onChangeText={setCouponExpiresAt} accessibilityLabel="만료일 YYYY-MM-DD" />
           <SecondaryButton
-            title={busyId === 'legacy:create' ? '처리 중…' : '제목으로 쿠폰 초안 만들기'}
+            title={busyId === 'legacy:create' ? '처리 중…' : '쿠폰 초안 만들기'}
             onPress={() => void createLegacyCoupon()}
-            disabled={!legacyTitle.trim() || legacyTitle.trim().length > 120 || !!busyId}
+            disabled={!selectedStore || !api.createCoupon || !legacyTitle.trim() || legacyTitle.trim().length > 120 || !!busyId}
           />
         </Card>
 
-        {httpLoading ? <LoadingView /> : legacyError ? <ErrorState message={legacyError} onRetry={() => void loadHttpData()} /> : legacyCoupons.length === 0 ? (
+        {httpLoading ? <LoadingView /> : legacyError ? <ErrorState message={legacyError} onRetry={() => void loadHttpData()} /> : businessCoupons.length === 0 ? (
           <EmptyState icon="ticket" title="쿠폰이 없습니다" message="제목을 입력해 쿠폰 초안을 만들어 보세요." />
-        ) : legacyCoupons.map((coupon) => (
-          <Card key={coupon.id}>
+        ) : businessCoupons.map((coupon) => (
+          <Card key={coupon.couponPublicId}>
             <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '700' as const }}>{coupon.title}</Text>
-            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 7 }}>ID · {coupon.id}</Text>
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 7 }}>ID · {coupon.couponPublicId}</Text>
             <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>상태 · {coupon.status}</Text>
-            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>생성 · {formatDateTime(coupon.created_at)}</Text>
-            {coupon.status === 'draft' ? (
+            <Text style={{ color: COLORS.sub, fontSize: 12, marginTop: 3 }}>발행 수량 · {coupon.issuedCount ?? 0} · 청구 · {coupon.claimedCount ?? 0}</Text>
+            {coupon.status.toLowerCase() === 'draft' ? (
               <View style={{ marginTop: 10 }}>
                 <SecondaryButton
-                  title={busyId === `legacy:${coupon.id}` ? '처리 중…' : '게시'}
+                  title={busyId === `legacy:${coupon.couponPublicId}` ? '처리 중…' : '게시'}
                   onPress={() => void publishLegacyCoupon(coupon)}
-                  disabled={!!busyId}
+                  disabled={!!busyId || !api.publishCoupon}
                 />
               </View>
             ) : null}

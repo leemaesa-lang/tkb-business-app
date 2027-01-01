@@ -39,6 +39,14 @@ export interface Coupon {
   discountType?: string; discountValue?: number; expiresAt?: string | null;
   issuedCount?: number; claimedCount?: number;
 }
+export interface CouponCreateInput {
+  title: string;
+  discountType: string;
+  discountValue: number;
+  expiresAt: string;
+  issuedCount: number;
+  rulesJson: Record<string, unknown> | unknown[];
+}
 /** 청구 DTO — 개인정보 미노출 4필드 */
 export interface CouponClaim { claimPublicId: string; status: string; claimedAt: string; redeemedAt: string | null; }
 export interface RedeemResult { claimPublicId: string; couponPublicId: string; status: string; redeemedAt: string; }
